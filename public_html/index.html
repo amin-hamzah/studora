@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="purple">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studora</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<aside class="sidebar">
+    <div class="brand"><span class="logo">🎓</span> Studora</div>
+    <nav id="nav">
+        <a href="#home" data-page="home"><i>🏠</i>Home</a>
+        <a href="#courses" data-page="courses"><i>📖</i>Courses</a>
+        <a href="#notes" data-page="notes"><i>📝</i>Notes</a>
+        <a href="#schedule" data-page="schedule"><i>📅</i>Schedule</a>
+        <a href="#mindmap" data-page="mindmap"><i>🕸️</i>Mind Map</a>
+        <a href="#pomodoro" data-page="pomodoro"><i>⏱️</i>Pomodoro</a>
+        <hr>
+        <a href="#settings" data-page="settings"><i>⚙️</i>Settings</a>
+    </nav>
+    <div class="user">
+        <div class="avatar"></div>
+        <div><strong id="userNameSide">Amin Hamzah</strong><br><small>Student</small></div>
+    </div>
+</aside>
+
+<main class="main">
+    <header class="topbar">
+        <input id="search" type="search" placeholder="🔍 Search courses or notes...">
+        <div class="tools">
+            <div class="accent-wrap">
+                <button id="accentBtn" class="pill"><span class="dot"></span> ▾</button>
+                <div id="accentMenu" class="popup hidden">
+                    <h4>Accent Colour</h4>
+                    <div class="swatches" id="swatches"></div>
+                </div>
+            </div>
+            <div class="pill toggle">
+                <button id="lightBtn" title="Light">☀️</button>
+                <button id="darkBtn" title="Dark">🌙</button>
+            </div>
+            <button class="pill" title="Notifications">🔔</button>
+        </div>
+    </header>
+    <section id="view"></section>
+</main>
+<script src="js/app.js"></script>
+</body>
+</html>
