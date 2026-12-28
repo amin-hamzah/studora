@@ -190,30 +190,47 @@ window.StudoraNotes = (function () {
 
     // ---------- views ----------
     const note = () => S().state.notes.find(n => n.id === current);
+    let nMode = "new"; // new | update
     function html() {
         const q = ($("#search").value || "").toLowerCase();
         if (current && !q && note()) return detailHtml(note());
         current = null;
         return listHtml(q);
     }
+    function activeCourse() {
+        const { state } = S();
+        if (!state.courses.some(c => c.name === state.activeCourse)) { state.activeCourse = state.courses[0] ? state.courses[0].name : ""; S().save("activeCourse"); }
+        return state.activeCourse;
+    }
     function listHtml(q) {
         const { state, esc } = S();
-        const list = state.notes.filter(n => (n.title + n.body + n.course).toLowerCase().includes(q));
+        if (!state.courses.length) return `<h1 class="page">Notes</h1><p style="color:var(--muted);margin-bottom:16px">Notes belong to a course. Add or choose a course first.</p><a class="btn" href="#courses">Go to Courses</a>`;
+        const course = activeCourse();
+        const mine = state.notes.filter(n => n.course === course);
+        const list = mine.filter(n => (n.title + n.body).toLowerCase().includes(q));
+        if (!mine.length) nMode = "new";
+        const mb = (m, label, dis) => `<button class="btn ${nMode === m ? "" : "ghost"}" data-nmode="${m}" ${dis ? "disabled" : ""} style="flex:0;white-space:nowrap">${label}</button>`;
         return `<h1 class="page">Notes</h1>
-        <div class="card" style="margin-bottom:22px"><h2 style="font-size:1.2rem;margin-bottom:14px">New note</h2>
-          <div class="form-row"><input class="field" id="nTitle" placeholder="Title">
-            <select class="field" id="nCourse">${state.courses.map(c => `<option>${esc(c.name)}</option>`).join("")}</select></div>
-          <textarea class="field" id="nBody" placeholder="Paste a passage or write your note here… (or upload files below)"></textarea>
-          <div class="form-row" style="margin-top:12px;align-items:center">
-            <label class="btn ghost" style="flex:0;white-space:nowrap;cursor:pointer">📎 Upload files
-              <input type="file" id="nFiles" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*"></label>
-            <span id="nFileNames" style="color:var(--muted);flex:1">PDF, PowerPoint (.pptx), Word (.docx) or text files</span>
-            <button class="btn" id="createNote" style="flex:0;white-space:nowrap">Save note</button></div>
-          <div id="nStatus" style="color:var(--muted)"></div></div>
-        <div class="notes">${list.map(n => `<div class="note"><small>${esc(n.course)}</small><h3>${esc(n.title)}</h3>
-            <p>${esc((n.body || "").replace(/^=== .+? ===$/gm, "").trim().slice(0, 140))}${(n.body || "").length > 140 ? "…" : ""}</p>
-            <button class="btn" data-open="${n.id}">Open</button> <button class="btn del" data-rm="${n.id}">Delete</button></div>`).join("") || "<p>No notes yet.</p>"}</div>`;
+        <div class="form-row" style="align-items:center"><span style="flex:0;color:var(--muted)">Course</span>
+          <select class="field" id="nCourse">${state.courses.map(c => `<option ${c.name === course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+        <div class="form-row">${mb("new", "＋ New note")}${mb("update", "Update an existing note", !mine.length)}</div>
+        ${nMode === "update"
+            ? `<select class="field" id="nTarget" style="margin-bottom:12px">${mine.map(n => `<option value="${n.id}">${esc(n.title)}</option>`).join("")}</select>`
+            : `<input class="field" id="nTitle" placeholder="Note title" style="margin-bottom:12px">`}
+        <textarea class="field" id="nBody" placeholder="${nMode === "update" ? "Paste a new passage to add to this note… (or upload files below)" : "Paste a passage or write your note here… (or upload files below)"}"></textarea>
+        <div class="form-row" style="margin-top:12px;align-items:center">
+          <label class="btn ghost" style="flex:0;white-space:nowrap;cursor:pointer">📎 Upload files
+            <input type="file" id="nFiles" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*"></label>
+          <span id="nFileNames" style="color:var(--muted);flex:1">PDF, PowerPoint (.pptx), Word (.docx) or text files</span>
+          <button class="btn" id="createNote" style="flex:0;white-space:nowrap">${nMode === "update" ? "Add to note" : "Save note"}</button></div>
+        <div id="nStatus" style="color:var(--muted)"></div>
+        <h3 style="margin:28px 0 6px">Notes in ${esc(course)}</h3>
+        ${list.map(n => `<div class="nrow"><div><strong>${esc(n.title)}</strong>
+            <div class="snip">${esc((n.body || "").replace(/^=== .+? ===$/gm, "").replace(/^--- .+? ---$/gm, "").trim().slice(0, 110))}</div></div>
+            <div style="white-space:nowrap"><button class="btn ghost" data-open="${n.id}">Open</button> <button class="btn del" data-rm="${n.id}">Delete</button></div></div>`).join("")
+            || "<p style='color:var(--muted)'>No notes in this course yet.</p>"}`;
     }
+    const openNote = id => { current = id; tab = "summary"; selection = ""; if (location.hash === "#notes") S().render(); else location.hash = "#notes"; };
     function detailHtml(n) {
         const { state, esc } = S();
         return `<button class="btn ghost" id="back">← All notes</button><br><br>
@@ -282,17 +299,26 @@ window.StudoraNotes = (function () {
         if (!current) {
             const files = $("#nFiles");
             if (!files) return;
+            $("#nCourse").onchange = e => { state.activeCourse = e.target.value; save("activeCourse"); nMode = "new"; render(); };
+            v.querySelectorAll("[data-nmode]").forEach(b => b.onclick = () => { nMode = b.dataset.nmode; render(); });
             files.onchange = () => $("#nFileNames").textContent = [...files.files].map(f => f.name).join(", ") || "PDF, PowerPoint (.pptx), Word (.docx) or text files";
             $("#createNote").onclick = async () => {
-                const title = $("#nTitle").value.trim() || (files.files[0] ? files.files[0].name.replace(/\.[^.]+$/, "") : "");
-                if (!title) { $("#nStatus").textContent = "Please enter a title."; return; }
-                const n = { id: state.notes.reduce((m, x) => Math.max(m, x.id), 0) + 1, title, course: $("#nCourse").value, body: "", chat: [], explain: {} };
-                const body = $("#nBody").value.trim();
-                if (body) n.body = body;
-                state.notes.push(n);
-                const ok = files.files.length ? await importFiles([...files.files], n, $("#nStatus")) : true;
+                const status = $("#nStatus"), body = $("#nBody").value.trim();
+                let n;
+                if (nMode === "update") {
+                    n = state.notes.find(x => x.id === +$("#nTarget").value);
+                    if (!n) return;
+                    if (!body && !files.files.length) { status.textContent = "Paste a passage or choose a file to add."; return; }
+                    if (body) append(n, body, "Added passage");
+                } else {
+                    const title = $("#nTitle").value.trim() || (files.files[0] ? files.files[0].name.replace(/\.[^.]+$/, "") : "");
+                    if (!title) { status.textContent = "Please enter a title."; return; }
+                    n = { id: state.notes.reduce((m, x) => Math.max(m, x.id), 0) + 1, title, course: $("#nCourse").value, body: body, chat: [], explain: {} };
+                    state.notes.push(n);
+                }
+                const ok = files.files.length ? await importFiles([...files.files], n, status) : true;
                 save("notes");
-                if (ok) { current = n.id; render(); }
+                if (ok) { nMode = "new"; current = n.id; tab = "summary"; render(); }
             };
             v.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { current = +b.dataset.open; tab = "summary"; selection = ""; render(); });
             v.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { if (confirm("Delete this note?")) { state.notes = state.notes.filter(n => n.id !== +b.dataset.rm); save("notes"); render(); } });
@@ -435,5 +461,5 @@ window.StudoraNotes = (function () {
     }
     const openGuideById = id => { openGuide = id; editing = false; location.hash = "#guide"; };
 
-    return { html, bind, guideHtml, guideBind, openGuideById };
+    return { html, bind, guideHtml, guideBind, openGuideById, openNote };
 })();

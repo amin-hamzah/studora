@@ -111,3 +111,10 @@ textarea.field { min-height: 100px; resize: vertical; }
 .guide h4 { font-size: 1.1rem; margin: 16px 0 6px; } .guide h5 { margin: 12px 0 4px; }
 .guide p { margin-bottom: 10px; } .guide ul { margin: 0 0 12px 24px; } .guide li { margin-bottom: 6px; }
 .guide code { background: var(--card2); padding: 2px 6px; border-radius: 6px; }
+
+.course.sel { border-color: var(--accent); }
+.nrow { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 4px; border-bottom: 1px solid var(--border); }
+.snip { color: var(--muted); font-size: .9rem; margin-top: 4px; max-width: 700px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+
+.form-row > .btn, .form-row > label.btn { flex: 0 0 auto !important; min-width: 0 !important; }

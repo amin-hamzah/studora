@@ -11,10 +11,8 @@
     const state = {
         name: store.get("name", "Amin"),
         fullName: store.get("fullName", "Amin Hamzah"),
-        courses: store.get("courses", [
-            { id: 1, name: "Programming (Java)", icon: "</>" },
-            { id: 2, name: "Computer Organisation", icon: "🖥️" },
-            { id: 3, name: "Discrete Structures", icon: "🔗" }]),
+        courses: store.get("courses", []),
+        activeCourse: store.get("activeCourse", ""),
         notes: store.get("notes", []),
         guides: store.get("guides", []),
         events: store.get("events", [
@@ -63,9 +61,16 @@
             <div class="card"><div class="card-head"><h2>Upcoming</h2><a class="link" href="#schedule">View All →</a></div>${taskRows()}</div>`;
         },
         courses() {
+            const mode = courseMode || (state.courses.length ? "existing" : "new");
+            const ac = state.courses.find(c => c.name === state.activeCourse);
+            const mb = (m, label) => `<button class="btn ${mode === m ? "" : "ghost"}" data-mode="${m}" style="flex:0;white-space:nowrap">${label}</button>`;
             return `<h1 class="page">Courses</h1>
-            <div class="form-row"><input class="field" id="cName" placeholder="Course name"><button class="btn" id="addCourse">Add course</button></div>
-            <div class="card">${courseCards(true)}</div>${guideSections()}`;
+            <p style="color:var(--muted);margin-bottom:16px">Step 1: choose a course or add a new one. Step 2: add your notes to it in the Notes section.</p>
+            <div class="form-row">${mb("existing", "Use existing course")}${mb("new", "Add new course")}</div>
+            ${mode === "existing"
+                ? (state.courses.length ? courseCards(true) : "<p style='color:var(--muted)'>No courses yet. Choose “Add new course”.</p>")
+                : `<div class="form-row"><input class="field" id="cName" placeholder="Course name (e.g. Biology 101)"><button class="btn" id="addCourse">Add course</button></div>`}
+            ${ac ? courseDetail(ac) : ""}`;
         },
         guide() { return window.StudoraNotes.guideHtml(); },
         notes() { return window.StudoraNotes.html(); },
@@ -110,16 +115,27 @@
         }
     };
 
+    let courseMode = null; // "existing" | "new"
+    const courseStats = c => {
+        const n = state.notes.filter(x => x.course === c.name).length, g = state.guides.filter(x => x.course === c.name).length;
+        return n + " note" + (n === 1 ? "" : "s") + " · " + g + " guide" + (g === 1 ? "" : "s");
+    };
     function courseCards(del) {
-        return `<div class="courses">${state.courses.map(c => `<div class="course"><div><div class="ic">${esc(c.icon)}</div><strong>${esc(c.name)}</strong></div>
+        if (!state.courses.length) return `<p style="color:var(--muted)">No courses yet. <a class="link" href="#courses">Add your first course →</a></p>`;
+        return `<div class="courses">${state.courses.map(c => `<div class="course ${c.name === state.activeCourse ? "sel" : ""}" data-pick="${c.id}" style="cursor:pointer"><div><strong>${esc(c.name)}</strong>
+          <div style="color:var(--muted);font-size:.85rem;margin-top:6px">${courseStats(c)}</div></div>
           ${del ? `<button class="btn del" data-del-course="${c.id}">Remove</button>` : `<span class="arrow">→</span>`}</div>`).join("")}</div>`;
     }
-    function guideSections() {
-        if (!state.guides.length) return "";
-        const names = [...new Set(state.guides.map(g => g.course))];
-        return names.map(cn => `<div class="card" style="margin-top:22px"><h2 style="margin-bottom:16px">${esc(cn)} <small style="color:var(--muted);font-size:.9rem">study guides</small></h2><div class="courses">` +
-            state.guides.filter(g => g.course === cn).map(g => `<div class="course" data-open-guide="${g.id}" style="cursor:pointer"><div><div class="ic">📘</div><strong>${esc(g.title)}</strong></div>
-              <button class="btn del" data-del-guide="${g.id}">Remove</button></div>`).join("") + `</div></div>`).join("");
+    function courseDetail(c) {
+        const notes = state.notes.filter(n => n.course === c.name), guides = state.guides.filter(g => g.course === c.name);
+        return `<h2 style="margin:30px 0 12px">${esc(c.name)}</h2>
+          <div class="form-row"><button class="btn" data-goto-notes="1" style="flex:0;white-space:nowrap">＋ Add / update notes</button></div>
+          <h3 style="margin:18px 0 6px">Notes</h3>
+          ${notes.map(n => `<div class="nrow"><div><strong>${esc(n.title)}</strong><div class="snip">${(n.body || "").trim() ? (n.body.trim().split(/\s+/).length + " words") : "empty"}</div></div>
+            <button class="btn ghost" data-open-note="${n.id}">Open</button></div>`).join("") || "<p style='color:var(--muted)'>No notes yet. Use “Add / update notes”.</p>"}
+          <h3 style="margin:22px 0 10px">Study guides</h3>
+          ${guides.length ? `<div class="courses">${guides.map(g => `<div class="course" data-open-guide="${g.id}" style="cursor:pointer"><strong>${esc(g.title)}</strong>
+            <button class="btn del" data-del-guide="${g.id}">Remove</button></div>`).join("")}</div>` : "<p style='color:var(--muted)'>No study guides saved yet. Generate one from a note.</p>"}`;
     }
     function eventRows(del) {
         return state.events.map(e => `<div class="row"><span class="time">${esc(e.time)}</span><span class="ev">${esc(e.title)}</span>${del ? `<button class="btn del" data-del-event="${e.id}">✕</button>` : ""}</div>`).join("");
@@ -147,14 +163,31 @@
         const v = $("#view");
         v.onclick = e => {
             const t = e.target, d = k => t.dataset[k];
-            const og = t.closest("[data-open-guide]");
+            const og = t.closest("[data-open-guide]"), pk = t.closest("[data-pick]");
             if (d("delGuide")) { if (confirm("Remove this study guide?")) { state.guides = state.guides.filter(g => g.id != d("delGuide")); save("guides"); } else return; }
             else if (og) { window.StudoraNotes.openGuideById(+og.dataset.openGuide); return; }
-            else if (d("delCourse")) state.courses = state.courses.filter(c => c.id != d("delCourse")), save("courses");
+            else if (d("delCourse")) {
+                const c = state.courses.find(x => x.id == d("delCourse"));
+                if (!confirm("Remove “" + c.name + "” and all its notes and study guides?")) return;
+                state.courses = state.courses.filter(x => x !== c); state.notes = state.notes.filter(n => n.course !== c.name); state.guides = state.guides.filter(g => g.course !== c.name);
+                if (state.activeCourse === c.name) state.activeCourse = state.courses[0] ? state.courses[0].name : "";
+                ["courses", "notes", "guides", "activeCourse"].forEach(save);
+            }
+            else if (d("openNote")) { window.StudoraNotes.openNote(+d("openNote")); return; }
+            else if (d("gotoNotes")) { location.hash = "#notes"; return; }
+            else if (d("mode")) courseMode = d("mode");
+            else if (pk) {
+                state.activeCourse = state.courses.find(c => c.id == pk.dataset.pick).name; save("activeCourse"); courseMode = "existing";
+                if (page === "home") { location.hash = "#courses"; return; }
+            }
             else if (d("delNote")) state.notes = state.notes.filter(n => n.id != d("delNote")), save("notes");
             else if (d("delEvent")) state.events = state.events.filter(n => n.id != d("delEvent")), save("events");
             else if (d("delTask")) state.tasks = state.tasks.filter(n => n.id != d("delTask")), save("tasks");
-            else if (t.id === "addCourse" && $("#cName").value.trim()) { state.courses.push({ id: nextId(state.courses), name: $("#cName").value.trim(), icon: "📘" }); save("courses"); }
+            else if (t.id === "addCourse" && $("#cName").value.trim()) {
+                const nm = $("#cName").value.trim();
+                if (!state.courses.some(c => c.name.toLowerCase() === nm.toLowerCase())) { state.courses.push({ id: nextId(state.courses), name: nm }); save("courses"); }
+                state.activeCourse = state.courses.find(c => c.name.toLowerCase() === nm.toLowerCase()).name; save("activeCourse"); courseMode = "existing";
+            }
             else if (t.id === "addNote" && $("#nTitle").value.trim()) { state.notes.push({ id: nextId(state.notes), title: $("#nTitle").value.trim(), body: $("#nBody").value, course: $("#nCourse").value }); save("notes"); }
             else if (t.id === "addEvent" && $("#eTitle").value.trim()) { state.events.push({ id: nextId(state.events), time: $("#eTime").value || "All day", title: $("#eTitle").value.trim() }); save("events"); }
             else if (t.id === "addTask" && $("#tTitle").value.trim()) { state.tasks.push({ id: nextId(state.tasks), title: $("#tTitle").value.trim(), due: $("#tDue").value || "No date" }); save("tasks"); }
@@ -164,6 +197,7 @@
             else return;
             render();
         };
+        if (page === "courses" && $("#cName")) $("#cName").onkeydown = e => { if (e.key === "Enter") $("#addCourse").click(); };
         if (page === "notes") window.StudoraNotes.bind();
         if (page === "guide") window.StudoraNotes.guideBind();
         if (page === "pomodoro") pomodoro();
