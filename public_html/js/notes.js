@@ -162,214 +162,477 @@ window.StudoraNotes = (function () {
         if (text.includes("\u0000")) throw new Error("Unsupported binary file.");
         return text;
     }
-    async function importFiles(files, note, status) {
+    async function importFiles(files, item, status) {
+        item.files = item.files || [];
         for (const f of files) {
             status.textContent = "Reading " + f.name + "…";
             try {
                 const t = (await extract(f)).trim();
                 if (!t) { status.textContent = f.name + ": no readable text found."; continue; }
-                append(note, t, "Added from file: " + f.name);
+                const hadManual = !!(item.body && item.body.trim() && item.sourceType !== "file");
+                append(item, t, "Added from file: " + f.name);
+                if (!item.files.includes(f.name)) item.files.push(f.name);
+                item.sourceType = hadManual || item.sourceType === "both" ? "both" : "file";
                 status.textContent = "Added " + f.name + " ✓";
             } catch (e) { status.textContent = "⚠ " + f.name + ": " + e.message; return false; }
         }
         return true;
     }
-    function append(note, text, label) {
-        note.body = (note.body ? note.body.trimEnd() + "\n\n" : "") + (label ? "--- " + label + " ---\n" : "") + text;
-        note.summary = null; note.keywords = null; note.explain = {};
-        S().save("notes");
+    function append(item, text, label) {
+        item.body = (item.body ? item.body.trimEnd() + "\n\n" : "") + (label ? "--- " + label + " ---\n" : "") + text;
+        item.summary = null; item.keywords = null; item.explain = {}; item.guide = null;
+        if (item.id) S().save("guides");
     }
 
-    // ---------- sections (slides / pages) ----------
+    // ---------- sections (slides / pages) & file removal ----------
     function sections(text) {
         const re = /^=== (.+?) ===$/gm, marks = [];
         let m;
-        while ((m = re.exec(text))) marks.push({ name: m[1], start: m.index + m[0].length });
-        return marks.map((mk, i) => ({ name: mk.name, text: text.slice(mk.start, i + 1 < marks.length ? text.indexOf("=== ", mk.start) : undefined).trim() }));
+        while ((m = re.exec(text))) marks.push({ name: m[1], headerStart: m.index, start: m.index + m[0].length });
+        return marks.map((mk, i) => {
+            const nextEq = i + 1 < marks.length ? marks[i + 1].headerStart : text.length;
+            const nextSep = text.indexOf("\n--- ", mk.start);
+            const end = (nextSep !== -1 && nextSep < nextEq) ? nextSep : nextEq;
+            return { name: mk.name, headerStart: mk.headerStart, end, text: text.slice(mk.start, end).trim() };
+        });
+    }
+    function removeFileFromBody(body, fileName) {
+        const marker = "--- Added from file: " + fileName + " ---";
+        const idx = body.indexOf(marker);
+        if (idx === -1) return body;
+        const after = idx + marker.length;
+        const next = body.indexOf("\n--- ", after);
+        const end = next === -1 ? body.length : next;
+        return (body.slice(0, idx).trimEnd() + "\n\n" + body.slice(end).trimStart()).trim();
     }
 
     // ---------- views ----------
-    const note = () => S().state.notes.find(n => n.id === current);
-    let nMode = "new"; // new | update
+    let listSearch = "";
+    let modal = null; // null | { mode: "new" | "edit", input: "file" | "notes", course: string, topic: string, body: string, files: File[], existingFiles: string[], removedFiles: string[] }
+    let menuOpen = null; // null | { id, top, left }
+    let editingGuide = false;
+    let aiExpanded = false;
+    let aiOff = {}; // map of unchecked source keys for current guide: { "file:name": true, "pasted": true }
+
+    const guideById = id => S().state.guides.find(g => g.id === id);
+    const wordCount = g => {
+        const t = ((g && (g.body || g.guide)) || "").trim();
+        return t ? t.split(/\s+/).length : 0;
+    };
+    function relDate(ts) {
+        if (!ts) return "Today";
+        const d = new Date(ts), now = new Date();
+        const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+        const diff = Math.round((start(now) - start(d)) / 86400000);
+        if (diff === 0) return "Today";
+        if (diff === 1) return "Yesterday";
+        return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    const lastUpdated = ts => {
+        const r = relDate(ts);
+        return r === "Today" ? "Last updated today" : r === "Yesterday" ? "Last updated yesterday" : "Updated " + r;
+    };
+    const itemIcon = g => g.sourceType === "file" ? "📑" : g.sourceType === "both" ? "📚" : "📄";
+
+    function ensureCurrent(filtered) {
+        if (current && !guideById(current)) current = null;
+        if (!current && filtered.length) current = filtered[0].id;
+    }
+
     function html() {
-        const q = ($("#search").value || "").toLowerCase();
-        if (current && !q && note()) return detailHtml(note());
-        current = null;
-        return listHtml(q);
-    }
-    function activeCourse() {
-        const { state } = S();
-        if (!state.courses.some(c => c.name === state.activeCourse)) { state.activeCourse = state.courses[0] ? state.courses[0].name : ""; S().save("activeCourse"); }
-        return state.activeCourse;
-    }
-    function listHtml(q) {
-        const { state, esc } = S();
-        if (!state.courses.length) return `<h1 class="page">Notes</h1><p style="color:var(--muted);margin-bottom:16px">Notes belong to a course. Add or choose a course first.</p><a class="btn" href="#courses">Go to Courses</a>`;
-        const course = activeCourse();
-        const mine = state.notes.filter(n => n.course === course);
-        const list = mine.filter(n => (n.title + n.body).toLowerCase().includes(q));
-        if (!mine.length) nMode = "new";
-        const mb = (m, label, dis) => `<button class="btn ${nMode === m ? "" : "ghost"}" data-nmode="${m}" ${dis ? "disabled" : ""} style="flex:0;white-space:nowrap">${label}</button>`;
-        return `<h1 class="page">Notes</h1>
-        <div class="form-row" style="align-items:center"><span style="flex:0;color:var(--muted)">Course</span>
-          <select class="field" id="nCourse">${state.courses.map(c => `<option ${c.name === course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-        <div class="form-row">${mb("new", "＋ New note")}${mb("update", "Update an existing note", !mine.length)}</div>
-        ${nMode === "update"
-            ? `<select class="field" id="nTarget" style="margin-bottom:12px">${mine.map(n => `<option value="${n.id}">${esc(n.title)}</option>`).join("")}</select>`
-            : `<input class="field" id="nTitle" placeholder="Note title" style="margin-bottom:12px">`}
-        <textarea class="field" id="nBody" placeholder="${nMode === "update" ? "Paste a new passage to add to this note… (or upload files below)" : "Paste a passage or write your note here… (or upload files below)"}"></textarea>
-        <div class="form-row" style="margin-top:12px;align-items:center">
-          <label class="btn ghost" style="flex:0;white-space:nowrap;cursor:pointer">📎 Upload files
-            <input type="file" id="nFiles" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*"></label>
-          <span id="nFileNames" style="color:var(--muted);flex:1">PDF, PowerPoint (.pptx), Word (.docx) or text files</span>
-          <button class="btn" id="createNote" style="flex:0;white-space:nowrap">${nMode === "update" ? "Add to note" : "Save note"}</button></div>
-        <div id="nStatus" style="color:var(--muted)"></div>
-        <h3 style="margin:28px 0 6px">Notes in ${esc(course)}</h3>
-        ${list.map(n => `<div class="nrow"><div><strong>${esc(n.title)}</strong>
-            <div class="snip">${esc((n.body || "").replace(/^=== .+? ===$/gm, "").replace(/^--- .+? ---$/gm, "").trim().slice(0, 110))}</div></div>
-            <div style="white-space:nowrap"><button class="btn ghost" data-open="${n.id}">Open</button> <button class="btn del" data-rm="${n.id}">Delete</button></div></div>`).join("")
-            || "<p style='color:var(--muted)'>No notes in this course yet.</p>"}`;
-    }
-    const openNote = id => { current = id; tab = "summary"; selection = ""; if (location.hash === "#notes") S().render(); else location.hash = "#notes"; };
-    function detailHtml(n) {
-        const { state, esc } = S();
-        return `<button class="btn ghost" id="back">← All notes</button><br><br>
-        <div class="form-row"><input class="field" id="dTitle" value="${esc(n.title)}" style="font-size:1.4rem;font-weight:700">
-          <select class="field" id="dCourse" style="flex:0 0 260px">${state.courses.map(c => `<option ${c.name === n.course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-        <div class="card" style="margin-bottom:18px">
-          <div class="card-head"><h2 style="font-size:1.2rem">Content</h2><small id="wc" style="color:var(--muted)"></small></div>
-          <textarea class="field" id="dBody" style="min-height:260px" placeholder="Your note content…">${esc(n.body || "")}</textarea>
-          <div style="color:var(--muted);margin:8px 0 14px;font-size:.9rem">💡 Select any part of the text above, then use “Explain selection” or ask about it in the Ask AI tab. Edits save automatically.</div>
-          <div class="form-row"><button class="btn" id="explainSel">✨ Explain selection</button></div>
-          <hr style="border:0;border-top:1px solid var(--border);margin:6px 0 16px">
-          <h3 style="margin-bottom:10px">Update this note</h3>
-          <textarea class="field" id="addText" placeholder="Paste another passage to add…" style="min-height:70px"></textarea>
-          <div class="form-row" style="margin-top:10px;align-items:center">
-            <button class="btn ghost" id="addPassage" style="flex:0;white-space:nowrap">➕ Add passage</button>
-            <label class="btn ghost" style="flex:0;white-space:nowrap;cursor:pointer">📎 Add files
-              <input type="file" id="addFiles" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*"></label>
-            <span id="addStatus" style="color:var(--muted);flex:1"></span></div></div>
-        <div class="form-row" id="tabs">
-          ${[["summary", "📋 Summary"], ["keywords", "🔑 Keywords"], ["guide", "📚 Study Guide"], ["ask", "💬 Ask AI"]].map(([k, l]) =>
-            `<button class="btn ${tab === k ? "" : "ghost"}" data-tab="${k}" style="flex:0;white-space:nowrap">${l}</button>`).join("")}
-          <span style="flex:1;color:var(--muted);align-self:center">${hasKey() ? "🟢 Gemini AI connected" : "⚪ Offline mode — add a Gemini key in Settings for real AI"}</span></div>
-        <div class="card" id="panel"></div>`;
+        const { state, esc, store } = S();
+        const allGuides = [...state.guides].sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
+        ensureCurrent(allGuides);
+        const cur = current ? guideById(current) : null;
+        if (!["summary", "keywords", "guide"].includes(tab)) tab = "guide";
+        const split = store.get("sgDocSplit", 60);
+
+        if (!cur) {
+            return `<div class="sg-empty-main">
+              <div style="font-size:2.6rem;margin-bottom:10px">📖</div>
+              <h2>No Study Guide Yet</h2>
+              <p>Upload lecture files (PDF, PPTX, DOCX) or paste your notes to generate a structured study guide, summary, keywords, and Ask AI.</p>
+              <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                <button class="btn" id="openNewModalEmpty">＋ New Lecture Notes</button>
+                <a class="btn ghost" href="#courses">Go to Courses</a>
+              </div>
+            </div>${modal ? modalHtml() : ""}`;
+        }
+
+        const siblings = allGuides.filter(g => g.course === cur.course);
+        const tabs = [
+            ["summary", "📋", "Summary"],
+            ["keywords", "🏷️", "Keywords"],
+            ["guide", "📖", "Study Guide"]
+        ];
+        return `<div class="sg-ws ${aiExpanded ? "ai-expanded" : ""}" id="sgWs">
+          <div class="sg-main-head">
+            <div class="sg-main-title">
+              <div class="sg-crumb"><a class="link" href="#courses">← ${esc(cur.course || "Courses")}</a></div>
+              <h1>${esc(cur.title || "Untitled")}</h1>
+              <div class="sg-main-sub">${esc(cur.course || "General")} • ${lastUpdated(cur.updated || cur.created)} • <button class="link sg-edit-link" id="editSourcesBtn">✏️ Edit / Add Sources</button></div>
+            </div>
+            <div class="sg-head-right">
+              ${siblings.length > 1 ? `<select class="field sg-switch" id="sgSwitch" title="Switch lecture note in this course">${siblings.map(g => `<option value="${g.id}" ${g.id === cur.id ? "selected" : ""}>${esc(g.title || "Untitled")}</option>`).join("")}</select>` : ""}
+            </div>
+          </div>
+          <div class="sg-split2" id="sgSplit2" style="--doc-split:${split}%">
+            <section class="sg-doc">
+              <div class="sg-tabs sg-doc-tabs" id="sgTabs">
+                ${tabs.map(([k, ic, label]) => `<button class="sg-tab ${tab === k ? "active" : ""}" data-tab="${k}"><span>${ic}</span> ${label}</button>`).join("")}
+              </div>
+              <div class="sg-doc-body" id="panel"></div>
+            </section>
+            <div class="ws-resizer" id="sgResizer" title="Drag to resize panels"></div>
+            <aside class="sg-ai" id="aiPanel"></aside>
+          </div>
+        </div>
+        ${modal ? modalHtml() : ""}`;
     }
 
     function panelHtml(n) {
         const { esc } = S();
+        const aiHint = hasKey() ? "🟢 Gemini AI" : "⚪ Offline mode";
         if (tab === "summary") {
-            return `<div class="card-head"><h2 style="font-size:1.2rem">Summary</h2><button class="btn" id="doSummary">${n.summary ? "Regenerate" : "Summarize"}</button></div>
-              <div id="out">${n.summary ? mdLite(n.summary) : "<span style='color:var(--muted)'>Click “Summarize” to condense this note.</span>"}</div>`;
+            return `<div class="sg-bar"><span class="sg-bar-hint">${aiHint}</span><button class="btn sm" id="doSummary">${n.summary ? "Regenerate" : "Summarize"}</button></div>
+              <div class="sg-body-text">${n.summary ? mdLite(n.summary) : "<p class='sg-muted'>Click <b>Summarize</b> to condense your notes and uploaded files into key bullet points.</p>"}</div>`;
         }
         if (tab === "keywords") {
             const kws = n.keywords || [];
-            return `<div class="card-head"><h2 style="font-size:1.2rem">Keywords</h2><button class="btn" id="doKeywords">${kws.length ? "Regenerate" : "Extract keywords"}</button></div>
+            return `<div class="sg-bar"><span class="sg-bar-hint">${aiHint}</span><button class="btn sm" id="doKeywords">${kws.length ? "Regenerate" : "Extract keywords"}</button></div>
               ${kws.length ? kws.map(k => `<div class="kw"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
                   <strong style="color:var(--accent)">${esc(k)}</strong>
-                  <button class="btn ghost" data-kw="${esc(k)}">${(n.explain || {})[k] ? "Explain more" : "Explain"}</button></div>
+                  <button class="btn ghost sm" data-kw="${esc(k)}">${(n.explain || {})[k] ? "Explain more" : "Explain"}</button></div>
                   ${(n.explain || {})[k] ? `<div class="kwx">${mdLite(n.explain[k])}</div>` : ""}</div>`).join("") :
-                "<span style='color:var(--muted)'>Click “Extract keywords”, then press Explain on any keyword for more detail.</span>"}`;
+                "<p class='sg-muted'>Click <b>Extract keywords</b>, then press Explain on any term for more detail.</p>"}`;
         }
-        if (tab === "guide") {
-            const g = n.guide, st = S().state;
-            return `<div class="card-head"><h2 style="font-size:1.2rem">Study Guide</h2><button class="btn" id="doGuide">${g ? "Regenerate" : "Generate study guide"}</button></div>` +
-              (g ? `<div class="form-row"><input class="field" id="gTitle" value="${esc(n.guideTitle || "Study Guide: " + n.title)}">
-                  <select class="field" id="gCourse" style="flex:0 0 240px">${st.courses.map(c => `<option ${c.name === n.course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
-                  <button class="btn" id="saveGuide" style="white-space:nowrap">💾 ${n.guideSavedId ? "Update in course" : "Save to course"}</button></div>
-                  <div id="gMsg" style="color:var(--muted);margin-bottom:10px">${n.guideSavedId ? "Saved ✓ — find it in <a class='link' href='#courses'>Courses</a>." : ""}</div>
-                  <div class="guide">${mdFull(g)}</div>`
-                : "<span style='color:var(--muted)'>Turns this note into a complete, easy-to-read study guide (overview, key concepts, detailed notes, review questions). Then save it to a course.</span>");
-        }
-        const secs = sections(n.body || "");
-        return `<h2 style="font-size:1.2rem;margin-bottom:12px">Ask AI about your note</h2>
-          <div class="form-row"><select class="field" id="focus"><option value="-1">Whole note</option>
-            ${secs.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join("")}</select></div>
-          <div id="selChip" class="chip ${selection ? "" : "hidden"}">${selection ? "Selected: “" + esc(selection.slice(0, 120)) + (selection.length > 120 ? "…" : "") + "”" : ""} <button class="btn del" id="clearSel" style="padding:0 6px">✕</button></div>
-          <div id="chat">${(n.chat || []).map(m => chatHtml(m)).join("")}</div>
-          <div class="form-row"><input class="field" id="question" placeholder="e.g. I don't understand this slide — explain it simply">
-            <button class="btn" id="askBtn">Ask</button></div>`;
+        const g = n.guide;
+        return `<div class="sg-bar">
+            <span class="sg-bar-hint">${aiHint}</span>
+            <div class="sg-bar-btns">
+              ${g ? `<button class="btn ghost sm" id="gvEdit">${editingGuide ? "👁 View" : "✍️ Rewrite"}</button><button class="btn ghost sm" id="gvCopy">📋 Copy</button>` : ""}
+              <button class="btn sm" id="doGuide">${g ? "Regenerate" : "Generate Study Guide"}</button>
+            </div>
+          </div>
+          ${g ? (editingGuide ? `<textarea class="field" id="gvBody" style="min-height:420px">${esc(g)}</textarea>` : `<div class="guide">${mdFull(g)}</div>`)
+            : "<p class='sg-muted'>Click <b>Generate Study Guide</b> to create a detailed, easy-to-read study guide from your notes and files.</p>"}`;
     }
-    const chatHtml = m => `<div class="msg q">${S().esc(m.q)}${m.ctx ? `<small>re: “${S().esc(m.ctx.slice(0, 80))}…”</small>` : ""}</div><div class="msg a">${mdLite(m.a)}</div>`;
+
+    function extractFileBlock(body, fileName) {
+        const marker = "--- Added from file: " + fileName + " ---";
+        const idx = body.indexOf(marker);
+        if (idx === -1) return "";
+        const after = idx + marker.length;
+        const next = body.indexOf("\n--- ", after);
+        return body.slice(after, next === -1 ? body.length : next).trim();
+    }
+    function extractPastedOnly(body) {
+        return (body || "").replace(/--- Added from file: .+? ---[\s\S]*?(?=\n--- |$)/g, "").trim();
+    }
+
+    function aiPanelHtml(n) {
+        const { esc } = S();
+        const chat = n.chat || [];
+        return `<div class="ai-head">
+            <h3><span>✨</span> Ask AI</h3>
+            <div class="ai-head-btns">
+              ${chat.length ? `<button class="btn ghost xs" id="aiClear" title="Clear chat">Clear</button>` : ""}
+              <button class="ai-expand" id="aiExpand" title="${aiExpanded ? "Restore size" : "Expand Ask AI"}">${aiExpanded ? "⤡" : "⤢"}</button>
+            </div>
+          </div>
+          ${chat.length
+            ? `<div id="chat" class="ai-chat">${chat.map(m => chatHtml(m)).join("")}</div>`
+            : `<div class="ai-empty"><div class="ai-empty-ic">💬</div><p>Ask a question about this<br>study guide, or highlight<br>any words beside it to focus.</p></div>`}
+          <div id="selChip" class="chip ${selection ? "" : "hidden"}" style="margin-bottom:8px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Focused: “${esc(selection.slice(0, 90))}${selection.length > 90 ? "…" : ""}”</span><button class="btn del" id="clearSel" style="padding:0 4px;flex-shrink:0" title="Clear focus">✕</button></div>
+          <div class="ai-input-wrap">
+            <input class="field ai-input" id="question" placeholder="${selection ? "Ask about highlighted text..." : "Ask a question..."}">
+            <button class="btn ai-send" id="askBtn" title="Send">➤</button>
+          </div>`;
+    }
+    const chatHtml = m => `<div class="msg q">${S().esc(m.q)}${m.ctx ? `<small>re: “${S().esc(m.ctx.slice(0, 80))}${m.ctx.length > 80 ? "…" : ""}”</small>` : ""}</div><div class="msg a">${mdLite(m.a)}</div>`;
+
+    function modalHtml() {
+        const { state, esc } = S();
+        const courses = state.courses.map(c => c.name);
+        const courseList = courses.length ? courses : ["General"];
+        const selCourse = courseList.includes(modal.course) ? modal.course : courseList[0];
+        const isEdit = modal.mode === "edit";
+        const newFileCount = modal.files.length;
+        const existFiles = modal.existingFiles.filter(f => !modal.removedFiles.includes(f));
+        return `<div class="sg-backdrop" id="sgBackdrop">
+          <div class="sg-modal" role="dialog" aria-modal="true">
+            <div class="sg-modal-head">
+              <h3><span class="sg-modal-plus">${isEdit ? "✏️" : "＋"}</span> ${isEdit ? "Update Lecture Notes" : "New Lecture Notes"}</h3>
+              <button class="sg-modal-close" id="closeModal" title="Close">✕</button>
+            </div>
+            ${!isEdit ? `<div class="sg-modal-body">
+              <label class="sg-modal-label">Lecture Notes Name</label>
+              <input class="field" id="mTopic" placeholder="Enter lecture notes name..." value="${esc(modal.topic)}">
+            </div>` : ""}
+            <div class="sg-modal-label">Input Method</div>
+            <div class="sg-method-grid">
+              <label class="sg-method ${modal.input === "file" ? "active" : ""}" for="mFileInput" data-minput="file" style="cursor:pointer">
+                <div class="sg-method-ic">☁️</div>
+                <strong>Upload File</strong>
+                <small>(PDF, PPTX, DOCX, TXT)</small>
+                <input type="file" id="mFileInput" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*">
+              </label>
+              <button class="sg-method ${modal.input === "notes" ? "active" : ""}" data-minput="notes">
+                <div class="sg-method-ic">📋</div>
+                <strong>Paste Notes</strong>
+                <small>Type or paste passages</small>
+              </button>
+            </div>
+
+            ${existFiles.length || newFileCount ? `<div class="sg-modal-body">
+              ${existFiles.length ? `<div class="sg-mfiles">${existFiles.map(f => `<div class="file-chip"><span>📄 ${esc(f)}</span><button class="btn del xs" data-m-rmexist="${esc(f)}" title="Remove file">✕</button></div>`).join("")}</div>` : ""}
+              ${newFileCount ? `<div class="sg-mfiles">${modal.files.map((f, i) => `<div class="file-chip"><span>🆕 ${esc(f.name)}</span><button class="btn del xs" data-m-rmnew="${i}" title="Remove">✕</button></div>`).join("")}</div>` : ""}
+            </div>` : ""}
+
+            <div class="sg-modal-body ${modal.input === "notes" ? "" : "hidden"}">
+              <textarea class="field" id="mNotesInput" rows="10" placeholder="Paste or type your notes here… (you can also click Upload File to combine both)">${esc(modal.body)}</textarea>
+            </div>
+
+            <div class="sg-modal-foot">
+              <span id="mStatus" style="color:var(--muted);font-size:.88rem;flex:1"></span>
+              <button class="btn sg-gen-btn" id="mSubmit">✨ ${isEdit ? "Update & Regenerate" : "Generate"}</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function openNewModal(courseOverride) {
+        const { state } = S();
+        const defCourse = courseOverride || state.activeCourse || (state.courses[0] ? state.courses[0].name : "General");
+        modal = { mode: "new", input: "file", course: defCourse, topic: "", body: "", files: [], existingFiles: [], removedFiles: [] };
+        menuOpen = null;
+        S().render();
+    }
+
+    function openEditModal(id) {
+        const g = guideById(id);
+        if (!g) return;
+        modal = {
+            mode: "edit", id: g.id,
+            input: g.sourceType === "file" ? "file" : "notes",
+            course: g.course, topic: g.title || "", body: g.body || "",
+            files: [], existingFiles: [...(g.files || [])], removedFiles: []
+        };
+        menuOpen = null;
+        S().render();
+    }
+
+    const openGuideById = id => {
+        const g = guideById(id);
+        if (g) { S().state.activeCourse = g.course; S().save("activeCourse"); }
+        current = id; tab = "guide"; editingGuide = false; modal = null; menuOpen = null;
+        if (location.hash === "#notes") S().render(); else location.hash = "#notes";
+    };
+    const openNew = () => {
+        const { state } = S();
+        modal = { mode: "new", input: "file", course: state.activeCourse || (state.courses[0] ? state.courses[0].name : "General"), topic: "", body: "", files: [], existingFiles: [], removedFiles: [] };
+        menuOpen = null;
+        if (location.hash === "#notes") S().render(); else location.hash = "#notes";
+    };
 
     // ---------- bindings ----------
     function bind() {
-        const { state, save, render } = S();
-        const v = $("#view");
-        if (!current) {
-            const files = $("#nFiles");
-            if (!files) return;
-            $("#nCourse").onchange = e => { state.activeCourse = e.target.value; save("activeCourse"); nMode = "new"; render(); };
-            v.querySelectorAll("[data-nmode]").forEach(b => b.onclick = () => { nMode = b.dataset.nmode; render(); });
-            files.onchange = () => $("#nFileNames").textContent = [...files.files].map(f => f.name).join(", ") || "PDF, PowerPoint (.pptx), Word (.docx) or text files";
-            $("#createNote").onclick = async () => {
-                const status = $("#nStatus"), body = $("#nBody").value.trim();
-                let n;
-                if (nMode === "update") {
-                    n = state.notes.find(x => x.id === +$("#nTarget").value);
-                    if (!n) return;
-                    if (!body && !files.files.length) { status.textContent = "Paste a passage or choose a file to add."; return; }
-                    if (body) append(n, body, "Added passage");
-                } else {
-                    const title = $("#nTitle").value.trim() || (files.files[0] ? files.files[0].name.replace(/\.[^.]+$/, "") : "");
-                    if (!title) { status.textContent = "Please enter a title."; return; }
-                    n = { id: state.notes.reduce((m, x) => Math.max(m, x.id), 0) + 1, title, course: $("#nCourse").value, body: body, chat: [], explain: {} };
-                    state.notes.push(n);
-                }
-                const ok = files.files.length ? await importFiles([...files.files], n, status) : true;
-                save("notes");
-                if (ok) { nMode = "new"; current = n.id; tab = "summary"; render(); }
+        const { store, render } = S();
+        const openBtn = $("#openNewModal"), openEmpty = $("#openNewModalEmpty");
+        if (openBtn) openBtn.onclick = () => openNewModal();
+        if (openEmpty) openEmpty.onclick = () => openNewModal();
+
+        const sw = $("#sgSwitch");
+        if (sw) sw.onchange = e => { current = +e.target.value; editingGuide = false; selection = ""; render(); };
+
+        const editBtn = $("#editSourcesBtn");
+        if (editBtn && current) editBtn.onclick = () => openEditModal(current);
+
+        const tabsEl = $("#sgTabs");
+        if (tabsEl) tabsEl.onclick = e => {
+            const btn = e.target.closest("[data-tab]");
+            if (btn) {
+                tab = btn.dataset.tab;
+                tabsEl.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+                renderPanel();
+            }
+        };
+
+        // Resizable split between Study Guide and Ask AI
+        const resizer = $("#sgResizer"), splitEl = $("#sgSplit2");
+        if (resizer && splitEl) {
+            resizer.onpointerdown = e => {
+                e.preventDefault();
+                resizer.setPointerCapture(e.pointerId);
+                resizer.classList.add("dragging");
+                const move = ev => {
+                    const r = splitEl.getBoundingClientRect();
+                    const pct = Math.min(75, Math.max(35, ((ev.clientX - r.left) / r.width) * 100));
+                    splitEl.style.setProperty("--doc-split", pct.toFixed(1) + "%");
+                    store.set("sgDocSplit", Math.round(pct));
+                };
+                const up = () => { resizer.classList.remove("dragging"); resizer.onpointermove = null; resizer.onpointerup = null; };
+                resizer.onpointermove = move;
+                resizer.onpointerup = up;
             };
-            v.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { current = +b.dataset.open; tab = "summary"; selection = ""; render(); });
-            v.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { if (confirm("Delete this note?")) { state.notes = state.notes.filter(n => n.id !== +b.dataset.rm); save("notes"); render(); } });
-            return;
         }
-        const n = note();
-        const body = $("#dBody"), wc = $("#wc");
-        const count = () => wc.textContent = (body.value.trim() ? body.value.trim().split(/\s+/).length : 0) + " words";
-        count();
-        body.oninput = () => { n.body = body.value; save("notes"); count(); };
-        const grab = () => {
-            const s = body.value.substring(body.selectionStart, body.selectionEnd).trim();
-            if (s) { selection = s; const chip = $("#selChip"); if (chip) { chip.classList.remove("hidden"); chip.firstChild.textContent = "Selected: “" + s.slice(0, 120) + "” "; } }
+
+        if (modal) bindModal();
+        if (current && guideById(current)) {
+            renderPanel();
+            renderAiPanel();
+            const docEl = $("#panel");
+            if (docEl) {
+                const captureSel = () => {
+                    const ta = $("#gvBody");
+                    let s = "";
+                    if (ta && document.activeElement === ta) {
+                        s = ta.value.substring(ta.selectionStart, ta.selectionEnd).trim();
+                    } else {
+                        const sel = window.getSelection();
+                        if (sel && sel.rangeCount && docEl.contains(sel.anchorNode)) s = sel.toString().trim();
+                    }
+                    if (s && s !== selection) { selection = s; updateSelChip(); }
+                };
+                docEl.onmouseup = captureSel;
+                docEl.onkeyup = captureSel;
+            }
+        }
+    }
+
+    function updateSelChip() {
+        const chip = $("#selChip"), q = $("#question");
+        if (!chip) return;
+        if (selection) {
+            chip.classList.remove("hidden");
+            chip.firstElementChild.textContent = "Focused: “" + selection.slice(0, 90) + (selection.length > 90 ? "…" : "") + "”";
+            if (q) q.placeholder = "Ask about highlighted text...";
+        } else {
+            chip.classList.add("hidden");
+            if (q) q.placeholder = "Ask a question...";
+        }
+    }
+
+    function bindModal() {
+        const { state, save, render } = S();
+        const close = () => { modal = null; render(); };
+        $("#closeModal").onclick = close;
+        $("#sgBackdrop").onclick = e => { if (e.target.id === "sgBackdrop") close(); };
+        document.querySelectorAll("[data-minput]").forEach(b => b.onclick = () => {
+            const ta = $("#mNotesInput"); if (ta) modal.body = ta.value;
+            const tp = $("#mTopic"); if (tp) modal.topic = tp.value;
+            if (b.dataset.minput === "notes") { modal.input = "notes"; render(); }
+            else { modal.input = "file"; }
+        });
+        const ta = $("#mNotesInput"); if (ta) ta.oninput = e => { modal.body = e.target.value; };
+        const tp = $("#mTopic"); if (tp) tp.oninput = e => { modal.topic = e.target.value; };
+        const fi = $("#mFileInput");
+        if (fi) fi.onchange = e => {
+            const added = [...e.target.files];
+            modal.files.push(...added);
+            modal.input = "file";
+            if (modal.mode === "new" && !modal.topic.trim() && added[0]) modal.topic = added[0].name.replace(/\.[^.]+$/, "");
+            render();
         };
-        ["select", "mouseup", "keyup"].forEach(ev => body.addEventListener(ev, grab));
-        $("#dTitle").oninput = e => { n.title = e.target.value; save("notes"); };
-        $("#dCourse").onchange = e => { n.course = e.target.value; save("notes"); };
-        $("#back").onclick = () => { current = null; render(); };
-        $("#addPassage").onclick = () => {
-            const t = $("#addText").value.trim();
-            if (!t) return;
-            append(n, t, "Added passage"); render();
+        document.querySelectorAll("[data-m-rmnew]").forEach(b => b.onclick = () => { modal.files.splice(+b.dataset.mRmnew, 1); render(); });
+        document.querySelectorAll("[data-m-rmexist]").forEach(b => b.onclick = () => { modal.removedFiles.push(b.dataset.mRmexist); render(); });
+
+        $("#mSubmit").onclick = async () => {
+            if (busy) return;
+            const status = $("#mStatus"), btn = $("#mSubmit");
+            const isEdit = modal.mode === "edit";
+            const course = modal.course || state.activeCourse || (state.courses[0] ? state.courses[0].name : "General");
+            const topic = (isEdit ? modal.topic : ($("#mTopic") ? $("#mTopic").value : modal.topic) || "").trim();
+            const pasted = ($("#mNotesInput") ? $("#mNotesInput").value : modal.body).trim();
+            if (!isEdit && !topic) {
+                status.textContent = "Please enter a name for the lecture notes.";
+                if ($("#mTopic")) $("#mTopic").focus();
+                return;
+            }
+            if (!pasted && !modal.files.length && !modal.existingFiles.filter(f => !modal.removedFiles.includes(f)).length) {
+                status.textContent = "Please upload a file or paste some notes first.";
+                return;
+            }
+            if (!state.courses.some(c => c.name === course)) {
+                state.courses.push({ id: state.courses.reduce((m, x) => Math.max(m, x.id), 0) + 1, name: course });
+                save("courses");
+            }
+            state.activeCourse = course; save("activeCourse");
+
+            busy = true; btn.disabled = true; btn.textContent = "Working…";
+            let item;
+            if (isEdit) {
+                item = guideById(modal.id);
+                if (!item) { busy = false; modal = null; render(); return; }
+                item.body = pasted;
+                modal.removedFiles.forEach(fn => {
+                    item.files = (item.files || []).filter(x => x !== fn);
+                    item.body = removeFileFromBody(item.body || "", fn);
+                });
+                item.summary = null; item.keywords = null; item.explain = {}; item.guide = null;
+            } else {
+                const autoTitle = topic || (modal.files[0] ? modal.files[0].name.replace(/\.[^.]+$/, "") : pasted.split(/\s+/).slice(0, 5).join(" "));
+                item = {
+                    id: state.guides.reduce((m, x) => Math.max(m, x.id), 0) + 1,
+                    title: autoTitle || "Untitled", course, body: pasted,
+                    guide: null, summary: null, keywords: null, explain: {}, chat: [],
+                    sourceType: pasted ? "notes" : "file", files: [],
+                    created: Date.now(), updated: Date.now(), unified: true
+                };
+            }
+
+            if (modal.files.length) {
+                const ok = await importFiles(modal.files, item, status);
+                if (!ok) { busy = false; btn.disabled = false; btn.textContent = "✨ " + (isEdit ? "Update & Regenerate" : "Generate"); return; }
+            }
+
+            const hasFiles = (item.files && item.files.length > 0);
+            const hasManual = !!(item.body.replace(/--- Added from file: .+? ---[\s\S]*?(?=\n--- |$)/g, "").trim());
+            item.sourceType = hasFiles && hasManual ? "both" : hasFiles ? "file" : "notes";
+            item.updated = Date.now();
+
+            status.textContent = "Generating study guide…";
+            try {
+                if ((item.body || "").trim()) {
+                    item.guide = hasKey()
+                        ? await callAI("Create a comprehensive, beginner-friendly STUDY GUIDE in Markdown from the study material below. It must be long and thorough but easy to understand. Use this structure: '# <Title>', '## Introduction', '## Key Concepts' (explain each concept in plain language with an analogy or example), '## Detailed Notes' (organised by topic, with ### subsections and bullet points), '## Applications', '## Review Questions' (with short answers), '## Quick Revision Cheat Sheet'. Use **bold** for key terms.\n\nMATERIAL:\n" + clip(item.body), 8192)
+                        : localGuide(item);
+                }
+            } catch (e) {
+                alert("AI error: " + e.message);
+            }
+
+            if (!isEdit) state.guides.push(item);
+            save("guides");
+            current = item.id;
+            tab = "guide";
+            editingGuide = false;
+            modal = null;
+            busy = false;
+            if (!isEdit && location.hash !== "#notes") location.hash = "#notes";
+            else render();
         };
-        $("#addFiles").onchange = async e => { const ok = await importFiles([...e.target.files], n, $("#addStatus")); if (ok) render(); };
-        $("#explainSel").onclick = () => {
-            grab();
-            if (!selection) { alert("Select some text in the content box first."); return; }
-            tab = "ask"; renderPanel(); ask("Explain this part simply, as if I'm a beginner.");
-        };
-        $("#tabs").onclick = e => { const t = e.target.dataset.tab; if (t) { tab = t; $("#tabs").querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("ghost", b.dataset.tab !== tab)); renderPanel(); } };
-        renderPanel();
     }
 
     function renderPanel() {
-        const n = note(), p = $("#panel");
-        if (!p) return;
+        const n = current ? guideById(current) : null, p = $("#panel");
+        if (!p || !n) return;
         p.innerHTML = panelHtml(n);
         const run = async (btn, fn) => {
-            if (busy) return; busy = true; const old = btn.textContent; btn.textContent = "Working…"; btn.disabled = true;
-            try { await fn(); } catch (e) { alert("AI error: " + e.message); }
-            busy = false; S().save("notes"); renderPanel();
+            if (busy) return;
+            busy = true; btn.textContent = "Working…"; btn.disabled = true;
+            try { await fn(); n.updated = Date.now(); } catch (e) { alert("AI error: " + e.message); }
+            busy = false; S().save("guides"); renderPanel();
         };
         if (tab === "summary") $("#doSummary").onclick = e => run(e.target, async () => {
-            if (!(n.body || "").trim()) throw new Error("This note is empty.");
+            if (!(n.body || "").trim()) throw new Error("No source notes or files yet. Click Edit / Add Sources.");
             n.summary = hasKey()
                 ? await callAI("Summarize the following study material in clear concise bullet points (use '• ' bullets, max 10). Keep key definitions.\n\n" + clip(n.body))
                 : localSummary(n.body);
         });
         if (tab === "keywords") {
             $("#doKeywords").onclick = e => run(e.target, async () => {
-                if (!(n.body || "").trim()) throw new Error("This note is empty.");
+                if (!(n.body || "").trim()) throw new Error("No source notes or files yet. Click Edit / Add Sources.");
                 if (hasKey()) {
                     const r = await callAI("List the 12 most important keywords or key terms from this study material. Return ONLY a comma-separated list, no numbering or extra text.\n\n" + clip(n.body));
                     n.keywords = r.split(/[,\n]/).map(s => s.replace(/^[-•*\d.\s]+/, "").trim()).filter(Boolean).slice(0, 15);
@@ -383,83 +646,62 @@ window.StudoraNotes = (function () {
                     n.explain[k] = await callAI("Explain the term \"" + k + "\" clearly for a student, in the context of this study material. Be concise." + more + "\n\nMaterial:\n" + clip(n.body));
                 } else {
                     const ctx = contextFor(n.body, k, n.explain[k] ? 6 : 3);
-                    n.explain[k] = ctx.length ? "How it appears in your note:\n" + ctx.map(s => "• " + s).join("\n") + "\n\n(Offline mode. Add a Gemini API key in Settings for real explanations.)" : "No context found.";
+                    n.explain[k] = ctx.length ? "How it appears in your study material:\n" + ctx.map(s => "• " + s).join("\n") + "\n\n(Offline mode. Add a Gemini API key in Settings for real explanations.)" : "No context found.";
                 }
             }));
         }
         if (tab === "guide") {
             $("#doGuide").onclick = e => run(e.target, async () => {
-                if (!(n.body || "").trim()) throw new Error("This note is empty.");
+                if (!(n.body || "").trim()) throw new Error("No source notes or files yet. Click Edit / Add Sources.");
                 n.guide = hasKey()
-                    ? await callAI("Create a comprehensive, beginner-friendly STUDY GUIDE in Markdown from the study material below. It must be long and thorough but easy to understand. Use this structure: '# <Title>', '## Overview', '## Key Concepts' (explain each concept in plain language with an analogy or example), '## Detailed Notes' (organised by topic, following the order of the slides/pages, with ### subsections and bullet points), '## Worked Examples' (if relevant), '## Common Mistakes', '## Review Questions' (with short answers), '## Quick Revision Cheat Sheet'. Use **bold** for key terms.\n\nMATERIAL:\n" + clip(n.body), 8192)
+                    ? await callAI("Create a comprehensive, beginner-friendly STUDY GUIDE in Markdown from the study material below. It must be long and thorough but easy to understand. Use this structure: '# <Title>', '## Introduction', '## Key Concepts' (explain each concept in plain language with an analogy or example), '## Detailed Notes' (organised by topic, with ### subsections and bullet points), '## Applications', '## Review Questions' (with short answers), '## Quick Revision Cheat Sheet'. Use **bold** for key terms.\n\nMATERIAL:\n" + clip(n.body), 8192)
                     : localGuide(n);
+                editingGuide = false;
             });
-            const sg = $("#saveGuide");
-            if (sg) sg.onclick = () => {
-                const st = S().state, title = $("#gTitle").value.trim() || "Study Guide: " + n.title;
-                n.guideTitle = title;
-                let g = st.guides.find(x => x.id === n.guideSavedId);
-                if (g) { g.title = title; g.course = $("#gCourse").value; g.body = n.guide; }
-                else { g = { id: st.guides.reduce((m, x) => Math.max(m, x.id), 0) + 1, title, course: $("#gCourse").value, body: n.guide, noteId: n.id, created: Date.now() }; st.guides.push(g); n.guideSavedId = g.id; }
-                S().save("guides"); S().save("notes"); renderPanel();
-            };
+            const ge = $("#gvEdit");
+            if (ge) ge.onclick = () => { editingGuide = !editingGuide; renderPanel(); };
+            const gb = $("#gvBody");
+            if (gb) gb.oninput = () => { n.guide = gb.value; n.updated = Date.now(); S().save("guides"); };
+            const gc = $("#gvCopy");
+            if (gc) gc.onclick = () => navigator.clipboard.writeText(n.guide || "").then(() => alert("Copied!"));
         }
-        if (tab === "ask") {
-            $("#clearSel").onclick = () => { selection = ""; $("#selChip").classList.add("hidden"); };
-            const go = () => { const q = $("#question").value.trim(); if (q) { $("#question").value = ""; ask(q); } };
-            $("#askBtn").onclick = go;
-            $("#question").onkeydown = e => { if (e.key === "Enter") go(); };
-            const c = $("#chat"); c.scrollTop = c.scrollHeight;
-        }
+    }
+
+    function renderAiPanel() {
+        const n = current ? guideById(current) : null, a = $("#aiPanel");
+        if (!a || !n) return;
+        a.innerHTML = aiPanelHtml(n);
+        $("#aiExpand").onclick = () => { aiExpanded = !aiExpanded; S().render(); };
+        const cl = $("#aiClear");
+        if (cl) cl.onclick = () => { n.chat = []; S().save("guides"); renderAiPanel(); };
+        const cs = $("#clearSel");
+        if (cs) cs.onclick = () => { selection = ""; updateSelChip(); };
+        const go = () => { const q = $("#question").value.trim(); if (q) { $("#question").value = ""; ask(q); } };
+        $("#askBtn").onclick = go;
+        $("#question").onkeydown = e => { if (e.key === "Enter") go(); };
+        const c = $("#chat"); if (c) c.scrollTop = c.scrollHeight;
     }
 
     async function ask(q) {
-        const n = note();
-        if (busy) return;
+        const n = current ? guideById(current) : null;
+        if (!n || busy) return;
         busy = true;
-        const secs = sections(n.body || ""), f = +($("#focus") ? $("#focus").value : -1);
-        const scope = f >= 0 && secs[f] ? secs[f].text : n.body || "";
-        const scopeName = f >= 0 && secs[f] ? secs[f].name : "whole note";
+        const scope = n.guide || n.body || "";
+        const ctx = selection;
         n.chat = n.chat || [];
-        const entry = { q, a: "Thinking…", ctx: selection };
+        const entry = { q, a: "Thinking…", ctx };
         n.chat.push(entry);
         const btn = $("#askBtn"); if (btn) btn.disabled = true;
-        renderPanel();
+        renderAiPanel();
         try {
             if (hasKey()) {
-                entry.a = await callAI("You are a friendly tutor. A student is studying the material below and has a question. Answer clearly and simply, with an example if helpful.\n\n" +
-                    "FOCUS: " + scopeName + "\n" + (selection ? "PART THE STUDENT DOESN'T UNDERSTAND:\n\"" + selection + "\"\n\n" : "") +
-                    "STUDY MATERIAL:\n" + clip(scope) + (f >= 0 ? "" : "") + "\n\nQUESTION: " + q);
-            } else entry.a = localAnswer(scope, q, selection);
+                entry.a = await callAI("You are a friendly tutor. A student is reading the study guide below and has a question. Answer clearly and simply, with an example if helpful.\n\n" +
+                    (ctx ? "HIGHLIGHTED PART THE STUDENT IS FOCUSING ON:\n\"" + ctx + "\"\n\n" : "") +
+                    "STUDY GUIDE:\n" + clip(scope) + "\n\nQUESTION: " + q);
+            } else entry.a = localAnswer(scope, q, ctx);
         } catch (e) { entry.a = "⚠ " + e.message; }
-        busy = false; S().save("notes"); renderPanel();
+        busy = false; S().save("guides"); renderAiPanel();
     }
 
-    // ---------- saved guide viewer (opened from Courses) ----------
-    let openGuide = null, editing = false;
-    const guide = () => S().state.guides.find(g => g.id === openGuide);
-    function guideHtml() {
-        const g = guide(), { esc, state } = S();
-        if (!g) return `<h1 class="page">Study guide not found</h1><a class="btn" href="#courses">← Back to Courses</a>`;
-        return `<a class="btn ghost" href="#courses">← Back to Courses</a><br><br>
-          <div class="form-row"><input class="field" id="gvTitle" value="${esc(g.title)}" style="font-size:1.4rem;font-weight:700">
-            <select class="field" id="gvCourse" style="flex:0 0 260px">${state.courses.map(c => `<option ${c.name === g.course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
-          <div class="form-row"><button class="btn ghost" id="gvEdit" style="flex:0;white-space:nowrap">${editing ? "👁 View" : "✏️ Edit"}</button>
-            <button class="btn ghost" id="gvCopy" style="flex:0;white-space:nowrap">📋 Copy</button>
-            <button class="btn del" id="gvDel" style="flex:0;white-space:nowrap">Delete</button></div>
-          <div class="card">${editing ? `<textarea class="field" id="gvBody" style="min-height:500px">${esc(g.body)}</textarea>` : `<div class="guide">${mdFull(g.body)}</div>`}</div>`;
-    }
-    function guideBind() {
-        const g = guide(); if (!g) return;
-        const { save, render } = S();
-        $("#gvTitle").oninput = e => { g.title = e.target.value; save("guides"); };
-        $("#gvCourse").onchange = e => { g.course = e.target.value; save("guides"); };
-        $("#gvEdit").onclick = () => { editing = !editing; render(); };
-        const b = $("#gvBody"); if (b) b.oninput = () => { g.body = b.value; save("guides"); };
-        $("#gvCopy").onclick = () => navigator.clipboard.writeText(g.body).then(() => alert("Copied!"));
-        $("#gvDel").onclick = () => { if (confirm("Delete this study guide?")) { S().state.guides = S().state.guides.filter(x => x !== g); save("guides"); location.hash = "#courses"; } };
-    }
-    const openGuideById = id => { openGuide = id; editing = false; location.hash = "#guide"; };
-
-    return { html, bind, guideHtml, guideBind, openGuideById, openNote };
+    return { html, bind, openGuideById, openNew, openNewModal, openEditModal, modalHtml: () => modal ? modalHtml() : "", bindModal: () => { if (modal) bindModal(); }, relDate, wordCount, itemIcon };
 })();

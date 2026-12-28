@@ -12,13 +12,23 @@
     <nav id="nav">
         <a href="#home" data-page="home"><i>🏠</i>Home</a>
         <a href="#courses" data-page="courses"><i>📖</i>Courses</a>
-        <a href="#notes" data-page="notes"><i>📝</i>Notes</a>
+        <a href="#notes" data-page="notes"><i>📝</i>Study Guides</a>
         <a href="#schedule" data-page="schedule"><i>📅</i>Schedule</a>
-        <a href="#mindmap" data-page="mindmap"><i>🕸️</i>Mind Map</a>
-        <a href="#pomodoro" data-page="pomodoro"><i>⏱️</i>Pomodoro</a>
+        <a href="#pomodoro" data-page="pomodoro"><i>⏱️</i>Pomodoro <span id="navPomo" class="nav-pomo hidden">25:00</span></a>
         <hr>
         <a href="#settings" data-page="settings"><i>⚙️</i>Settings</a>
     </nav>
+    <div id="sidePomo" class="side-pomo hidden">
+        <div class="side-pomo-top">
+            <span id="sidePomoMode">Focus</span>
+            <strong id="sidePomoTime">25:00</strong>
+        </div>
+        <div class="side-pomo-bar"><div id="sidePomoFill"></div></div>
+        <div class="side-pomo-btns">
+            <button id="sidePomoToggle" class="btn sm" style="flex:1">Pause</button>
+            <button id="sidePomoReset" class="btn ghost sm" title="Reset">↺</button>
+        </div>
+    </div>
     <div class="user">
         <div class="avatar"></div>
         <div><strong id="userNameSide">Amin Hamzah</strong><br><small>Student</small></div>
@@ -27,8 +37,9 @@
 
 <main class="main">
     <header class="topbar">
-        <input id="search" type="search" placeholder="🔍 Search courses or notes...">
+        <input id="search" type="search" placeholder="🔍 Search courses or study guides...">
         <div class="tools">
+            <div id="liveClock" class="pill live-clock" title="Current date & time"></div>
             <div class="accent-wrap">
                 <button id="accentBtn" class="pill"><span class="dot"></span> ▾</button>
                 <div id="accentMenu" class="popup hidden">
@@ -46,6 +57,7 @@
     <section id="view"></section>
 </main>
 <script src="js/notes.js"></script>
+<script src="js/schedule.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
