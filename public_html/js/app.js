@@ -66,7 +66,8 @@
             <div class="form-row"><input class="field" id="cName" placeholder="Course name"><button class="btn" id="addCourse">Add course</button></div>
             <div class="card">${courseCards(true)}</div>`;
         },
-        notes() {
+        notes() { return window.StudoraNotes.html(); },
+        notesOld() {
             const q = ($("#search").value || "").toLowerCase();
             const list = state.notes.filter(n => (n.title + n.body).toLowerCase().includes(q));
             return `<h1 class="page">Notes</h1>
@@ -99,7 +100,10 @@
         settings() {
             return `<h1 class="page">Settings</h1><div class="card settings" style="max-width:520px">
               <label>First name</label><input class="field" id="sName" value="${esc(state.name)}">
-              <label>Full name</label><input class="field" id="sFull" value="${esc(state.fullName)}"><br><br>
+              <label>Full name</label><input class="field" id="sFull" value="${esc(state.fullName)}">
+              <label>Gemini API key (optional, enables real AI in Notes)</label><input class="field" id="sKey" type="password" value="${esc(store.get("apiKey", ""))}" placeholder="Get one free at aistudio.google.com/apikey">
+              <label>AI model</label><input class="field" id="sModel" value="${esc(store.get("model", "gemini-2.5-flash"))}">
+              <small style="color:var(--muted)">The key is stored only in this browser and sent only to Google's Gemini API.</small><br><br>
               <button class="btn" id="sSave">Save</button> <button class="btn del" id="sReset">Reset all data</button></div>`;
         }
     };
@@ -143,11 +147,12 @@
             else if (t.id === "addEvent" && $("#eTitle").value.trim()) { state.events.push({ id: nextId(state.events), time: $("#eTime").value || "All day", title: $("#eTitle").value.trim() }); save("events"); }
             else if (t.id === "addTask" && $("#tTitle").value.trim()) { state.tasks.push({ id: nextId(state.tasks), title: $("#tTitle").value.trim(), due: $("#tDue").value || "No date" }); save("tasks"); }
             else if (t.id === "addNode" && $("#mText").value.trim()) { state.map.push({ id: nextId(state.map), text: $("#mText").value.trim(), x: 20 + Math.random() * 60, y: 20 + Math.random() * 60 }); save("map"); }
-            else if (t.id === "sSave") { state.name = $("#sName").value || "Student"; state.fullName = $("#sFull").value || state.name; save("name"); save("fullName"); }
+            else if (t.id === "sSave") { state.name = $("#sName").value || "Student"; state.fullName = $("#sFull").value || state.name; save("name"); save("fullName"); store.set("apiKey", $("#sKey").value.trim()); store.set("model", $("#sModel").value.trim() || "gemini-2.5-flash"); }
             else if (t.id === "sReset") { if (confirm("Delete all Studora data?")) { Object.keys(localStorage).filter(k => k.startsWith("studora.")).forEach(k => localStorage.removeItem(k)); location.reload(); } return; }
             else return;
             render();
         };
+        if (page === "notes") window.StudoraNotes.bind();
         if (page === "pomodoro") pomodoro();
         if (page === "mindmap") mindmap();
     }
@@ -187,6 +192,7 @@
         });
     }
 
+    window.Studora = { state, save, store, esc, render };
     applyTheme();
     render();
 })();

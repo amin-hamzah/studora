@@ -95,3 +95,13 @@ textarea.field { min-height: 100px; resize: vertical; }
 @media (max-width: 900px) {
     .sidebar { display: none; } .grid2 { grid-template-columns: 1fr; } .hero .books { display: none; }
 }
+
+.kw { background: var(--card2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.kwx { margin-top: 10px; color: var(--muted); line-height: 1.5; }
+.chip { display: inline-flex; gap: 6px; align-items: center; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 16px; padding: 4px 12px; margin-bottom: 12px; font-size: .9rem; }
+.chip.hidden { display: none; }
+#chat { max-height: 380px; overflow-y: auto; margin-bottom: 14px; }
+.msg { padding: 12px 14px; border-radius: 12px; margin-bottom: 10px; line-height: 1.5; max-width: 90%; }
+.msg.q { background: var(--accent); color: #fff; margin-left: auto; }
+.msg.q small { display: block; opacity: .8; margin-top: 4px; }
+.msg.a { background: var(--card2); border: 1px solid var(--border); }
