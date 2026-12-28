@@ -703,5 +703,5 @@ window.StudoraNotes = (function () {
         busy = false; S().save("guides"); renderAiPanel();
     }
 
-    return { html, bind, openGuideById, openNew, openNewModal, openEditModal, modalHtml: () => modal ? modalHtml() : "", bindModal: () => { if (modal) bindModal(); }, relDate, wordCount, itemIcon };
+    return { html, bind, openGuideById, openNew, openNewModal, openEditModal, modalHtml: () => modal ? modalHtml() : "", bindModal: () => { if (modal) bindModal(); }, relDate, wordCount, itemIcon, extractFile: extract };
 })();

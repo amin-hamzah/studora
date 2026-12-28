@@ -14,6 +14,8 @@
         courses: store.get("courses", []),
         activeCourse: store.get("activeCourse", ""),
         guides: store.get("guides", []),
+        quizzes: store.get("quizzes", []),
+        quizResults: store.get("quizResults", []),
         calEvents: store.get("calEvents", []),
         tasks: store.get("tasks", [
             { id: 1, title: "CSO Lab Report 3", category: "Assignment", due: "29 Dec, 11:59 PM", urgent: true },
@@ -118,6 +120,7 @@
         },
         guide() { return window.StudoraNotes.html(); },
         notes() { return window.StudoraNotes.html(); },
+        quizzes() { return window.StudoraQuizzes.html(); },
         schedule() { return window.StudoraSchedule.html(); },
         pomodoro() {
             return `<h1 class="page">Pomodoro</h1><div class="card timer">
@@ -229,15 +232,18 @@
             else if (d("cEdit")) { e.stopPropagation(); courseMenu = null; window.StudoraNotes.openEditModal(+d("cEdit")); return; }
             else if (d("cDel")) { e.stopPropagation(); courseMenu = null; if (confirm("Remove this lecture note?")) { state.guides = state.guides.filter(g => g.id != d("cDel")); save("guides"); } else return; }
             else if (d("newSg")) { courseMenu = null; window.StudoraNotes.openNewModal(d("newSg")); return; }
+            else if (d("newQz")) { courseMenu = null; window.StudoraQuizzes.openCreateForCourse(d("newQz")); return; }
+            else if (d("openQz")) { courseMenu = null; window.StudoraQuizzes.startQuizById(+d("openQz")); return; }
+            else if (d("delCqz")) { if (confirm("Remove this quiz?")) { state.quizzes = (state.quizzes || []).filter(q => q.id != d("delCqz")); save("quizzes"); } else return; }
             else if (d("delGuide")) { if (confirm("Remove this lecture note?")) { state.guides = state.guides.filter(g => g.id != d("delGuide")); save("guides"); } else return; }
             else if (og) { courseMenu = null; window.StudoraNotes.openGuideById(+og.dataset.openGuide); return; }
             else if (d("delCourse")) {
                 const c = state.courses.find(x => x.id == d("delCourse"));
-                if (!confirm("Remove “" + c.name + "” and all its lecture notes?")) return;
-                state.courses = state.courses.filter(x => x !== c); state.guides = state.guides.filter(g => g.course !== c.name);
+                if (!confirm("Remove “" + c.name + "” and all its lecture notes and quizzes?")) return;
+                state.courses = state.courses.filter(x => x !== c); state.guides = state.guides.filter(g => g.course !== c.name); state.quizzes = (state.quizzes || []).filter(q => q.course !== c.name);
                 if (state.activeCourse === c.name) state.activeCourse = state.courses[0] ? state.courses[0].name : "";
                 courseMenu = null;
-                ["courses", "guides", "activeCourse"].forEach(save);
+                ["courses", "guides", "quizzes", "activeCourse"].forEach(save);
             }
             else if (d("gotoNotes")) { window.StudoraNotes.openNew(); return; }
             else if (pk) {
@@ -275,6 +281,7 @@
             window.StudoraNotes.bindModal();
         }
         if (page === "notes" || page === "guide") window.StudoraNotes.bind();
+        if (page === "quizzes") window.StudoraQuizzes.bind();
         if (page === "schedule") window.StudoraSchedule.bind();
         if (page === "pomodoro") pomodoro();
     }
