@@ -12,6 +12,33 @@ window.StudoraNotes = (function () {
 
     // ---------- text helpers ----------
     const mdLite = s => S().esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^\s*[*\-] (.+)$/gm, "• $1").replace(/\n/g, "<br>");
+    function mdFull(src) {
+        const inline = s => S().esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+        let out = "", inList = false;
+        const close = () => { if (inList) { out += "</ul>"; inList = false; } };
+        String(src).split("\n").forEach(line => {
+            let m;
+            if ((m = line.match(/^(#{1,4})\s+(.*)/))) { close(); const l = Math.min(m[1].length + 1, 5); out += "<h" + l + ">" + inline(m[2]) + "</h" + l + ">"; }
+            else if ((m = line.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)/))) { if (!inList) { out += "<ul>"; inList = true; } out += "<li>" + inline(m[1]) + "</li>"; }
+            else if (!line.trim()) close();
+            else { close(); out += "<p>" + inline(line) + "</p>"; }
+        });
+        close();
+        return out;
+    }
+    function localGuide(n) {
+        const text = n.body || "", kws = localKeywords(text).slice(0, 8), secs = sections(text);
+        let g = "# Study Guide: " + n.title + "\n\n## Overview\n" + (localSummary(text) || "") + "\n\n## Key Concepts\n";
+        kws.forEach(k => { const c = contextFor(text, k, 2); g += "### " + k.replace(/^./, ch => ch.toUpperCase()) + "\n" + (c.length ? c.map(s => "- " + s).join("\n") : "- (see notes)") + "\n\n"; });
+        g += "## Detailed Notes\n";
+        if (secs.length) secs.forEach(s => { g += "### " + s.name + "\n" + (sentences(s.text).slice(0, 8).map(x => "- " + x).join("\n") || "- (no text)") + "\n\n"; });
+        else { const ss = sentences(text); for (let i = 0; i < ss.length; i += 4) g += "### Part " + (i / 4 + 1) + "\n" + ss.slice(i, i + 4).map(x => "- " + x).join("\n") + "\n\n"; }
+        g += "## Review Questions\n" + kws.slice(0, 6).map(k => "- What is **" + k + "** and why does it matter?").join("\n");
+        if (kws.length > 1) g += "\n- How are **" + kws[0] + "** and **" + kws[1] + "** related?";
+        g += "\n\n## Quick Revision Checklist\n" + kws.map(k => "- I can explain " + k).join("\n");
+        g += "\n\n*Generated offline from your note. Add a Gemini API key in Settings for a much richer, fully explained study guide.*";
+        return g;
+    }
     const stripMarkers = t => t.replace(/^=== .+? ===$/gm, "");
     const sentences = t => stripMarkers(t).split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(s => s.length >= 15);
     const words = s => (s.toLowerCase().match(/[\p{L}][\p{L}'-]{2,}/gu) || []).filter(w => !STOP.has(w));
@@ -70,13 +97,13 @@ window.StudoraNotes = (function () {
 
     // ---------- AI (Gemini, optional key) ----------
     const hasKey = () => !!S().store.get("apiKey", "");
-    async function callAI(prompt) {
+    async function callAI(prompt, maxTokens) {
         const key = S().store.get("apiKey", "");
         const model = S().store.get("model", "gemini-2.5-flash");
         const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: maxTokens || 2048 } })
         });
         const j = await r.json();
         if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
@@ -206,7 +233,7 @@ window.StudoraNotes = (function () {
               <input type="file" id="addFiles" multiple hidden accept=".pdf,.pptx,.docx,.txt,.md,.csv,.json,.html,.js,.java,.py,.c,.cpp,.xml,.rtf,text/*"></label>
             <span id="addStatus" style="color:var(--muted);flex:1"></span></div></div>
         <div class="form-row" id="tabs">
-          ${[["summary", "📋 Summary"], ["keywords", "🔑 Keywords"], ["ask", "💬 Ask AI"]].map(([k, l]) =>
+          ${[["summary", "📋 Summary"], ["keywords", "🔑 Keywords"], ["guide", "📚 Study Guide"], ["ask", "💬 Ask AI"]].map(([k, l]) =>
             `<button class="btn ${tab === k ? "" : "ghost"}" data-tab="${k}" style="flex:0;white-space:nowrap">${l}</button>`).join("")}
           <span style="flex:1;color:var(--muted);align-self:center">${hasKey() ? "🟢 Gemini AI connected" : "⚪ Offline mode — add a Gemini key in Settings for real AI"}</span></div>
         <div class="card" id="panel"></div>`;
@@ -226,6 +253,16 @@ window.StudoraNotes = (function () {
                   <button class="btn ghost" data-kw="${esc(k)}">${(n.explain || {})[k] ? "Explain more" : "Explain"}</button></div>
                   ${(n.explain || {})[k] ? `<div class="kwx">${mdLite(n.explain[k])}</div>` : ""}</div>`).join("") :
                 "<span style='color:var(--muted)'>Click “Extract keywords”, then press Explain on any keyword for more detail.</span>"}`;
+        }
+        if (tab === "guide") {
+            const g = n.guide, st = S().state;
+            return `<div class="card-head"><h2 style="font-size:1.2rem">Study Guide</h2><button class="btn" id="doGuide">${g ? "Regenerate" : "Generate study guide"}</button></div>` +
+              (g ? `<div class="form-row"><input class="field" id="gTitle" value="${esc(n.guideTitle || "Study Guide: " + n.title)}">
+                  <select class="field" id="gCourse" style="flex:0 0 240px">${st.courses.map(c => `<option ${c.name === n.course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+                  <button class="btn" id="saveGuide" style="white-space:nowrap">💾 ${n.guideSavedId ? "Update in course" : "Save to course"}</button></div>
+                  <div id="gMsg" style="color:var(--muted);margin-bottom:10px">${n.guideSavedId ? "Saved ✓ — find it in <a class='link' href='#courses'>Courses</a>." : ""}</div>
+                  <div class="guide">${mdFull(g)}</div>`
+                : "<span style='color:var(--muted)'>Turns this note into a complete, easy-to-read study guide (overview, key concepts, detailed notes, review questions). Then save it to a course.</span>");
         }
         const secs = sections(n.body || "");
         return `<h2 style="font-size:1.2rem;margin-bottom:12px">Ask AI about your note</h2>
@@ -324,6 +361,23 @@ window.StudoraNotes = (function () {
                 }
             }));
         }
+        if (tab === "guide") {
+            $("#doGuide").onclick = e => run(e.target, async () => {
+                if (!(n.body || "").trim()) throw new Error("This note is empty.");
+                n.guide = hasKey()
+                    ? await callAI("Create a comprehensive, beginner-friendly STUDY GUIDE in Markdown from the study material below. It must be long and thorough but easy to understand. Use this structure: '# <Title>', '## Overview', '## Key Concepts' (explain each concept in plain language with an analogy or example), '## Detailed Notes' (organised by topic, following the order of the slides/pages, with ### subsections and bullet points), '## Worked Examples' (if relevant), '## Common Mistakes', '## Review Questions' (with short answers), '## Quick Revision Cheat Sheet'. Use **bold** for key terms.\n\nMATERIAL:\n" + clip(n.body), 8192)
+                    : localGuide(n);
+            });
+            const sg = $("#saveGuide");
+            if (sg) sg.onclick = () => {
+                const st = S().state, title = $("#gTitle").value.trim() || "Study Guide: " + n.title;
+                n.guideTitle = title;
+                let g = st.guides.find(x => x.id === n.guideSavedId);
+                if (g) { g.title = title; g.course = $("#gCourse").value; g.body = n.guide; }
+                else { g = { id: st.guides.reduce((m, x) => Math.max(m, x.id), 0) + 1, title, course: $("#gCourse").value, body: n.guide, noteId: n.id, created: Date.now() }; st.guides.push(g); n.guideSavedId = g.id; }
+                S().save("guides"); S().save("notes"); renderPanel();
+            };
+        }
         if (tab === "ask") {
             $("#clearSel").onclick = () => { selection = ""; $("#selChip").classList.add("hidden"); };
             const go = () => { const q = $("#question").value.trim(); if (q) { $("#question").value = ""; ask(q); } };
@@ -355,5 +409,31 @@ window.StudoraNotes = (function () {
         busy = false; S().save("notes"); renderPanel();
     }
 
-    return { html, bind };
+    // ---------- saved guide viewer (opened from Courses) ----------
+    let openGuide = null, editing = false;
+    const guide = () => S().state.guides.find(g => g.id === openGuide);
+    function guideHtml() {
+        const g = guide(), { esc, state } = S();
+        if (!g) return `<h1 class="page">Study guide not found</h1><a class="btn" href="#courses">← Back to Courses</a>`;
+        return `<a class="btn ghost" href="#courses">← Back to Courses</a><br><br>
+          <div class="form-row"><input class="field" id="gvTitle" value="${esc(g.title)}" style="font-size:1.4rem;font-weight:700">
+            <select class="field" id="gvCourse" style="flex:0 0 260px">${state.courses.map(c => `<option ${c.name === g.course ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+          <div class="form-row"><button class="btn ghost" id="gvEdit" style="flex:0;white-space:nowrap">${editing ? "👁 View" : "✏️ Edit"}</button>
+            <button class="btn ghost" id="gvCopy" style="flex:0;white-space:nowrap">📋 Copy</button>
+            <button class="btn del" id="gvDel" style="flex:0;white-space:nowrap">Delete</button></div>
+          <div class="card">${editing ? `<textarea class="field" id="gvBody" style="min-height:500px">${esc(g.body)}</textarea>` : `<div class="guide">${mdFull(g.body)}</div>`}</div>`;
+    }
+    function guideBind() {
+        const g = guide(); if (!g) return;
+        const { save, render } = S();
+        $("#gvTitle").oninput = e => { g.title = e.target.value; save("guides"); };
+        $("#gvCourse").onchange = e => { g.course = e.target.value; save("guides"); };
+        $("#gvEdit").onclick = () => { editing = !editing; render(); };
+        const b = $("#gvBody"); if (b) b.oninput = () => { g.body = b.value; save("guides"); };
+        $("#gvCopy").onclick = () => navigator.clipboard.writeText(g.body).then(() => alert("Copied!"));
+        $("#gvDel").onclick = () => { if (confirm("Delete this study guide?")) { S().state.guides = S().state.guides.filter(x => x !== g); save("guides"); location.hash = "#courses"; } };
+    }
+    const openGuideById = id => { openGuide = id; editing = false; location.hash = "#guide"; };
+
+    return { html, bind, guideHtml, guideBind, openGuideById };
 })();

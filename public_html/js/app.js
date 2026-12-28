@@ -16,6 +16,7 @@
             { id: 2, name: "Computer Organisation", icon: "🖥️" },
             { id: 3, name: "Discrete Structures", icon: "🔗" }]),
         notes: store.get("notes", []),
+        guides: store.get("guides", []),
         events: store.get("events", [
             { id: 1, time: "9:00 AM – 11:00 AM", title: "CSO Lecture" },
             { id: 2, time: "2:00 PM – 4:00 PM", title: "Java Tutorial" },
@@ -64,8 +65,9 @@
         courses() {
             return `<h1 class="page">Courses</h1>
             <div class="form-row"><input class="field" id="cName" placeholder="Course name"><button class="btn" id="addCourse">Add course</button></div>
-            <div class="card">${courseCards(true)}</div>`;
+            <div class="card">${courseCards(true)}</div>${guideSections()}`;
         },
+        guide() { return window.StudoraNotes.guideHtml(); },
         notes() { return window.StudoraNotes.html(); },
         notesOld() {
             const q = ($("#search").value || "").toLowerCase();
@@ -112,6 +114,13 @@
         return `<div class="courses">${state.courses.map(c => `<div class="course"><div><div class="ic">${esc(c.icon)}</div><strong>${esc(c.name)}</strong></div>
           ${del ? `<button class="btn del" data-del-course="${c.id}">Remove</button>` : `<span class="arrow">→</span>`}</div>`).join("")}</div>`;
     }
+    function guideSections() {
+        if (!state.guides.length) return "";
+        const names = [...new Set(state.guides.map(g => g.course))];
+        return names.map(cn => `<div class="card" style="margin-top:22px"><h2 style="margin-bottom:16px">${esc(cn)} <small style="color:var(--muted);font-size:.9rem">study guides</small></h2><div class="courses">` +
+            state.guides.filter(g => g.course === cn).map(g => `<div class="course" data-open-guide="${g.id}" style="cursor:pointer"><div><div class="ic">📘</div><strong>${esc(g.title)}</strong></div>
+              <button class="btn del" data-del-guide="${g.id}">Remove</button></div>`).join("") + `</div></div>`).join("");
+    }
     function eventRows(del) {
         return state.events.map(e => `<div class="row"><span class="time">${esc(e.time)}</span><span class="ev">${esc(e.title)}</span>${del ? `<button class="btn del" data-del-event="${e.id}">✕</button>` : ""}</div>`).join("");
     }
@@ -127,7 +136,7 @@
         const key = pages[page] ? page : "home";
         clearInterval(timerHandle);
         $("#view").innerHTML = pages[key]();
-        document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("active", a.dataset.page === key));
+        document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("active", a.dataset.page === (key === "guide" ? "courses" : key)));
         $("#userNameSide").textContent = state.fullName;
         bind(key);
     }
@@ -138,7 +147,10 @@
         const v = $("#view");
         v.onclick = e => {
             const t = e.target, d = k => t.dataset[k];
-            if (d("delCourse")) state.courses = state.courses.filter(c => c.id != d("delCourse")), save("courses");
+            const og = t.closest("[data-open-guide]");
+            if (d("delGuide")) { if (confirm("Remove this study guide?")) { state.guides = state.guides.filter(g => g.id != d("delGuide")); save("guides"); } else return; }
+            else if (og) { window.StudoraNotes.openGuideById(+og.dataset.openGuide); return; }
+            else if (d("delCourse")) state.courses = state.courses.filter(c => c.id != d("delCourse")), save("courses");
             else if (d("delNote")) state.notes = state.notes.filter(n => n.id != d("delNote")), save("notes");
             else if (d("delEvent")) state.events = state.events.filter(n => n.id != d("delEvent")), save("events");
             else if (d("delTask")) state.tasks = state.tasks.filter(n => n.id != d("delTask")), save("tasks");
@@ -153,6 +165,7 @@
             render();
         };
         if (page === "notes") window.StudoraNotes.bind();
+        if (page === "guide") window.StudoraNotes.guideBind();
         if (page === "pomodoro") pomodoro();
         if (page === "mindmap") mindmap();
     }
