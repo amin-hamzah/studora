@@ -7,10 +7,53 @@
     };
     const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+    const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+    const FALLBACK_MODELS = [
+        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite — Fast & recommended" },
+        { id: "gemini-3.5-flash",      label: "Gemini 3.5 Flash — Balanced & smart" },
+        { id: "gemini-3.5-pro",        label: "Gemini 3.5 Pro — Best reasoning & detailed guides" },
+        { id: "gemini-3-flash",        label: "Gemini 3 Flash" },
+        { id: "gemini-3-pro",          label: "Gemini 3 Pro" }
+    ];
+    if (store.get("model", "") === "gemini-2.5-flash") store.set("model", DEFAULT_MODEL);
+    async function loadGeminiModels(key, sel, statusEl) {
+        if (!key) { if (statusEl) statusEl.textContent = "Enter your Gemini API key to fetch models available for your account."; return; }
+        if (statusEl) statusEl.textContent = "Fetching available models for your API key…";
+        try {
+            const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
+                headers: { "x-goog-api-key": key }
+            });
+            const j = await r.json();
+            if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+            const list = (j.models || [])
+                .filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+                .map(m => ({ id: (m.name || "").replace(/^models\//, ""), label: m.displayName ? `${m.displayName} (${(m.name || "").replace(/^models\//, "")})` : (m.name || "").replace(/^models\//, "") }))
+                .filter(m => /^gemini-/i.test(m.id) && !/embedding|imagen|veo|tts|audio|live|computer-use|robotics|deep-research|image|vision|aqa/i.test(m.id))
+                .sort((a, b) => b.id.localeCompare(a.id));
+            if (list.length) {
+                store.set("availModels", list);
+                let cur = store.get("model", DEFAULT_MODEL);
+                if (!list.some(m => m.id === cur)) {
+                    cur = (list.find(m => m.id === DEFAULT_MODEL) || list.find(m => /flash-lite/i.test(m.id)) || list.find(m => /flash/i.test(m.id)) || list[0]).id;
+                    store.set("model", cur);
+                }
+                if (sel) sel.innerHTML = list.map(m => `<option value="${esc(m.id)}"${cur === m.id ? " selected" : ""}>${esc(m.label)}</option>`).join("");
+                if (statusEl) statusEl.textContent = `✓ Loaded ${list.length} models available for your API key.`;
+            } else {
+                if (statusEl) statusEl.textContent = "No text models returned; showing defaults.";
+            }
+        } catch (err) {
+            if (statusEl) statusEl.textContent = "Could not load models: " + err.message;
+        }
+    }
+
     // ---------- state ----------
     const state = {
         name: store.get("name", "Amin"),
         fullName: store.get("fullName", "Amin Hamzah"),
+        role: store.get("role", "Student"),
+        avatar: store.get("avatar", ""),
+        avatarBg: store.get("avatarBg", "linear-gradient(135deg,#60a5fa,#a855f7)"),
         courses: store.get("courses", []),
         activeCourse: store.get("activeCourse", ""),
         guides: store.get("guides", []),
@@ -329,20 +372,30 @@
             </div>`;
         },
         settings() {
+            const curModel = store.get("model", DEFAULT_MODEL);
+            const cached = store.get("availModels", null);
+            const models = (Array.isArray(cached) && cached.length) ? cached : FALLBACK_MODELS;
+            const hasCur = models.some(m => m.id === curModel);
+            const list = hasCur ? models : [{ id: curModel, label: curModel }, ...models];
+            const modelOpts = list.map(m =>
+                `<option value="${esc(m.id)}"${curModel === m.id ? " selected" : ""}>${esc(m.label)}</option>`
+            ).join("");
             return `<div class="page-banner">
               ${bannerScene("settings")}
               <div class="pb-ic">${navIcon("settings")}</div>
               <div class="pb-copy">
                 <h1>Settings</h1>
-                <p>Customise your experience and preferences.</p>
+                <p>Configure your Gemini API key and AI model.</p>
               </div>
             </div>
-            <div class="card settings" style="max-width:520px">
-              <label>First name</label><input class="field" id="sName" value="${esc(state.name)}">
-              <label>Full name</label><input class="field" id="sFull" value="${esc(state.fullName)}">
-              <label>Gemini API key (optional, enables real AI in Study Guides)</label><input class="field" id="sKey" type="password" value="${esc(store.get("apiKey", ""))}" placeholder="Get one free at aistudio.google.com/apikey">
-              <label>AI model</label><input class="field" id="sModel" value="${esc(store.get("model", "gemini-2.5-flash"))}">
-              <small style="color:var(--muted)">The key is stored only in this browser and sent only to Google's Gemini API.</small><br><br>
+            <div class="card settings" style="max-width:560px">
+              <label>Gemini API key (optional, enables real AI in Study Guides & Quizzes)</label><input class="field" id="sKey" type="password" value="${esc(store.get("apiKey", ""))}" placeholder="Get one free at aistudio.google.com/apikey">
+              <label>AI model</label>
+              <div style="display:flex;gap:8px;align-items:center">
+                <select class="field" id="sModel" style="margin:0;flex:1">${modelOpts}</select>
+                <button class="btn ghost sm" id="sLoadModels" type="button" title="Fetch models available for your API key">↻ Refresh</button>
+              </div>
+              <small id="sModelStatus" style="display:block;color:var(--muted);margin:6px 0 12px">The key is stored only in this browser and sent only to Google's Gemini API.</small>
               <button class="btn" id="sSave">Save</button> <button class="btn del" id="sReset">Reset all data</button></div>`;
         }
     };
@@ -446,7 +499,7 @@
         const key = pages[page] ? page : "home";
         $("#view").innerHTML = pages[key]();
         document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("active", a.dataset.page === (key === "guide" ? "notes" : key)));
-        $("#userNameSide").textContent = state.fullName;
+        syncProfileUI();
         bind(key);
         syncPomoUI();
     }
@@ -496,7 +549,11 @@
             else if (pk) {
                 state.activeCourse = state.courses.find(c => c.id == pk.dataset.pick).name; save("activeCourse");
                 courseSearch = ""; courseMenu = null;
-                if (page === "home") { location.hash = "#courses"; return; }
+                if (page === "settings") {
+            const k = store.get("apiKey", "");
+            if (k) loadGeminiModels(k, $("#sModel"), $("#sModelStatus"));
+        }
+        if (page === "home") { location.hash = "#courses"; return; }
             }
             else if (d("delEvent")) state.events = state.events.filter(n => n.id != d("delEvent")), save("events");
             else if (d("delTask")) state.tasks = state.tasks.filter(n => n.id != d("delTask")), save("tasks");
@@ -509,11 +566,16 @@
             }
             else if (t.id === "addEvent" && $("#eTitle").value.trim()) { state.events.push({ id: nextId(state.events), time: $("#eTime").value || "All day", title: $("#eTitle").value.trim() }); save("events"); }
             else if (t.id === "addTask" && $("#tTitle").value.trim()) { state.tasks.push({ id: nextId(state.tasks), title: $("#tTitle").value.trim(), due: $("#tDue").value || "No date" }); save("tasks"); }
-            else if (t.id === "sSave") { state.name = $("#sName").value || "Student"; state.fullName = $("#sFull").value || state.name; save("name"); save("fullName"); store.set("apiKey", $("#sKey").value.trim()); store.set("model", $("#sModel").value.trim() || "gemini-2.5-flash"); }
+            else if (t.id === "sSave") { const k = $("#sKey").value.trim(); store.set("apiKey", k); store.set("model", $("#sModel").value.trim() || DEFAULT_MODEL); showToast("API settings saved!"); }
+            else if (t.id === "sLoadModels") { loadGeminiModels(($("#sKey").value || "").trim(), $("#sModel"), $("#sModelStatus")); return; }
             else if (t.id === "sReset") { if (confirm("Delete all Studora data?")) { Object.keys(localStorage).filter(k => k.startsWith("studora.")).forEach(k => localStorage.removeItem(k)); location.reload(); } return; }
             else return;
             render();
         };
+        if (page === "settings") {
+            const k = store.get("apiKey", "");
+            if (k) loadGeminiModels(k, $("#sModel"), $("#sModelStatus"));
+        }
         if (page === "home") {
             const qc = $("#qaContinue");
             if (qc) qc.onclick = () => {
@@ -821,6 +883,112 @@
         const el = document.querySelector(`#nav a[data-page="${page}"] svg`);
         return el ? el.outerHTML.replace('class="nav-ic"', 'class="pb-svg"') : "";
     }
+    // ---------- Personalize Account (sidebar bottom-left) ----------
+    const AVATAR_PRESETS = [
+        "linear-gradient(135deg,#60a5fa,#a855f7)",
+        "linear-gradient(135deg,#a855f7,#ec4899)",
+        "linear-gradient(135deg,#22d3ee,#3b82f6)",
+        "linear-gradient(135deg,#34d399,#059669)",
+        "linear-gradient(135deg,#fb923c,#f43f5e)",
+        "linear-gradient(135deg,#facc15,#f97316)"
+    ];
+    function applyAvatar(el, imgUrl, bg) {
+        if (!el) return;
+        if (imgUrl) {
+            el.style.background = `url("${imgUrl}") center / cover no-repeat`;
+        } else {
+            el.style.background = bg || AVATAR_PRESETS[0];
+        }
+    }
+    function syncProfileUI() {
+        const n = $("#userNameSide"), r = $("#userRoleSide"), av = $("#userAvatarSide");
+        if (n) n.textContent = state.fullName;
+        if (r) r.textContent = state.role || "Student";
+        applyAvatar(av, state.avatar, state.avatarBg);
+    }
+    function openAccountModal() {
+        const old = $("#accModal"); if (old) old.remove();
+        let draftAvatar = state.avatar || "";
+        let draftBg = state.avatarBg || AVATAR_PRESETS[0];
+        const wrap = document.createElement("div");
+        wrap.id = "accModal";
+        wrap.className = "modal-bg";
+        wrap.innerHTML = `<div class="modal acc-modal">
+          <div class="modal-head">
+            <h3>Personalize Account</h3>
+            <button class="btn ghost sm" id="accClose" type="button">✕</button>
+          </div>
+          <div class="acc-av-row">
+            <div class="acc-av-preview" id="accPreview"></div>
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                <label class="btn ghost sm" style="cursor:pointer;margin:0">📷 Upload Photo<input type="file" id="accFile" accept="image/*" hidden></label>
+              </div>
+              <div class="acc-presets">${AVATAR_PRESETS.map((g, i) =>
+                  `<button type="button" class="acc-preset${!draftAvatar && draftBg === g ? " sel" : ""}" data-bg="${i}" style="background:${g}" aria-label="Avatar colour ${i + 1}"></button>`
+              ).join("")}</div>
+            </div>
+          </div>
+          <label>First name <small style="color:var(--muted)">(shown in Home greeting)</small></label>
+          <input class="field" id="accFirst" value="${esc(state.name)}" placeholder="e.g. Amin">
+          <label>Full name <small style="color:var(--muted)">(shown in sidebar)</small></label>
+          <input class="field" id="accFull" value="${esc(state.fullName)}" placeholder="e.g. Amin Hamzah">
+          <label>Role / Subtitle</label>
+          <input class="field" id="accRole" value="${esc(state.role || "Student")}" placeholder="e.g. Student, CS Major">
+          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+            <button class="btn ghost" id="accCancel" type="button">Cancel</button>
+            <button class="btn" id="accSave" type="button">Save Profile</button>
+          </div>
+        </div>`;
+        document.body.appendChild(wrap);
+        const prev = $("#accPreview", wrap);
+        const refreshPrev = () => {
+            applyAvatar(prev, draftAvatar, draftBg);
+            wrap.querySelectorAll(".acc-preset").forEach((b, i) => b.classList.toggle("sel", !draftAvatar && AVATAR_PRESETS[i] === draftBg));
+        };
+        refreshPrev();
+        const close = () => wrap.remove();
+        wrap.onclick = e => { if (e.target === wrap) close(); };
+        $("#accClose", wrap).onclick = close;
+        $("#accCancel", wrap).onclick = close;
+        wrap.querySelectorAll(".acc-preset").forEach(b => {
+            b.onclick = () => { draftAvatar = ""; draftBg = AVATAR_PRESETS[+b.dataset.bg]; refreshPrev(); };
+        });
+        $("#accFile", wrap).onchange = e => {
+            const f = e.target.files && e.target.files[0]; if (!f) return;
+            const rd = new FileReader();
+            rd.onload = () => {
+                const im = new Image();
+                im.onload = () => {
+                    const sz = 160, c = document.createElement("canvas"); c.width = sz; c.height = sz;
+                    const ctx = c.getContext("2d");
+                    const m = Math.min(im.width, im.height);
+                    ctx.drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, sz, sz);
+                    draftAvatar = c.toDataURL("image/jpeg", 0.85);
+                    refreshPrev();
+                };
+                im.src = rd.result;
+            };
+            rd.readAsDataURL(f);
+        };
+        $("#accSave", wrap).onclick = () => {
+            state.name = $("#accFirst", wrap).value.trim() || "Student";
+            state.fullName = $("#accFull", wrap).value.trim() || state.name;
+            state.role = $("#accRole", wrap).value.trim() || "Student";
+            state.avatar = draftAvatar;
+            state.avatarBg = draftBg;
+            save("name"); save("fullName"); save("role"); save("avatar"); save("avatarBg");
+            close();
+            render();
+            showToast("Account updated!");
+        };
+    }
+    const uc = $("#userCard");
+    if (uc) {
+        uc.onclick = openAccountModal;
+        uc.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openAccountModal(); } };
+    }
+
     window.Studora = { state, save, store, esc, render, bannerScene, navIcon };
     applyTheme();
     updateClock();

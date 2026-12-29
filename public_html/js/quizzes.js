@@ -28,7 +28,7 @@ window.StudoraQuizzes = (function () {
 
     async function callAI(prompt) {
         const key = S().store.get("apiKey", "");
-        const model = S().store.get("model", "gemini-2.5-flash");
+        const model = S().store.get("model", "gemini-3.5-flash-lite");
         const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },

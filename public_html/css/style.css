@@ -958,3 +958,21 @@ textarea.ws-body { min-height: calc(100vh - 410px); margin: 10px 0; resize: vert
 
 .nav-ic { width: 24px; height: 24px; flex-shrink: 0; filter: drop-shadow(0 2px 5px rgba(0,0,0,.35)); }
 .pb-svg { width: 28px; height: 28px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.35)); }
+select.field { cursor: pointer; }
+select.field option { background: var(--card); color: var(--text); }
+
+.user { cursor: pointer; transition: border-color .2s, background .2s, transform .15s; }
+.user:hover { border-color: var(--accent) !important; background: rgba(124,58,237,.16) !important; }
+.modal-bg { position: fixed; inset: 0; background: rgba(7,6,20,.72); backdrop-filter: blur(6px); display: grid; place-items: center; z-index: 200; padding: 18px; }
+.modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.modal-head h3 { font-size: 1.15rem; font-weight: 700; }
+.acc-modal { max-width: 440px; width: 92vw; }
+.acc-modal label { display: block; font-size: .88rem; color: var(--muted); margin: 10px 0 6px; }
+.acc-modal .field { width: 100%; margin-bottom: 4px; }
+.acc-av-row { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; padding: 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--border); }
+.acc-av-preview { width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; border: 2px solid var(--accent); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+.acc-presets { display: flex; gap: 8px; flex-wrap: wrap; }
+.acc-preset { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .15s, border-color .15s; }
+.acc-preset:hover { transform: scale(1.12); }
+.acc-preset.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
