@@ -123,10 +123,121 @@
         quizzes() { return window.StudoraQuizzes.html(); },
         schedule() { return window.StudoraSchedule.html(); },
         pomodoro() {
-            return `<h1 class="page">Pomodoro</h1><div class="card timer">
-              <div class="modes"><button class="btn ${pomo.mode === "Focus" ? "" : "ghost"}" data-m="25" data-label="Focus">Focus 25</button><button class="btn ${pomo.mode === "Short Break" ? "" : "ghost"}" data-m="5" data-label="Short Break">Short 5</button><button class="btn ${pomo.mode === "Long Break" ? "" : "ghost"}" data-m="15" data-label="Long Break">Long 15</button></div>
-              <div class="time" id="time">${fmtTime(pomo.left)}</div>
-              <button class="btn" id="pStart">${pomo.running ? "Pause" : "Start"}</button><button class="btn ghost" id="pReset">Reset</button></div>`;
+            const cfg = pomoCfg();
+            const todayStat = pomoToday();
+            const modeDesc = pomo.mode === "Focus"
+                ? `${cfg.focus} minutes of deep work`
+                : pomo.mode === "Short Break"
+                ? `${cfg.short} minutes to recharge`
+                : `${cfg.long} minutes to rest`;
+            const modeIc = pomo.mode === "Focus" ? "🎯" : pomo.mode === "Short Break" ? "☕" : "🛋️";
+            const doneInCycle = todayStat.cycles % cfg.cycles;
+            const shownDone = todayStat.cycles > 0 && doneInCycle === 0 ? cfg.cycles : doneInCycle;
+            const goalMins = cfg.focus * cfg.cycles;
+            const focusPct = Math.min(100, Math.round((todayStat.minutes / Math.max(1, goalMins)) * 100));
+            const C = 2 * Math.PI * 124;
+            const frac = pomo.total ? pomo.left / pomo.total : 1;
+            const dashOffset = C * (1 - frac);
+            return `<div class="pm-head">
+              <div class="pm-head-ic">⏱️</div>
+              <div>
+                <h1 class="page" style="margin-bottom:2px">Pomodoro Timer</h1>
+                <p style="color:var(--muted);font-size:.94rem">Stay focused, study in intervals and get more done.</p>
+              </div>
+            </div>
+            <div class="pm-grid">
+              <div class="pm-left">
+                <div class="pm-hero">
+                  <div class="pm-ring-wrap">
+                    <svg class="pm-svg" viewBox="0 0 280 280">
+                      <defs>
+                        <linearGradient id="pmGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stop-color="#c084fc"/>
+                          <stop offset="50%" stop-color="var(--accent)"/>
+                          <stop offset="100%" stop-color="#60a5fa"/>
+                        </linearGradient>
+                      </defs>
+                      <circle class="pm-track" cx="140" cy="140" r="124"/>
+                      <circle class="pm-arc" id="pmArc" cx="140" cy="140" r="124" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"/>
+                    </svg>
+                    <div class="pm-center">
+                      <div class="pm-mode-lbl">${modeIc} ${esc(pomo.mode)}</div>
+                      <div class="pm-time" id="time">${fmtTime(pomo.left)}</div>
+                      <div class="pm-ctrls">
+                        <button class="pm-ic-btn" id="pReset" title="Reset">↺</button>
+                        <button class="pm-play" id="pStart" title="${pomo.running ? "Pause" : "Start"}">${pomo.running ? "⏸" : "▶"}</button>
+                        <button class="pm-ic-btn" id="pSkip" title="Skip to next interval">⏭</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="pm-summary">
+                  <div class="pm-sum-main">
+                    <div class="pm-sum-ic">${modeIc}</div>
+                    <div>
+                      <strong>Current Session</strong>
+                      <div class="pm-sum-mode">${esc(pomo.mode)}</div>
+                      <small>${modeDesc}</small>
+                    </div>
+                  </div>
+                  <div class="pm-sum-div"></div>
+                  <div class="pm-sum-stat">
+                    <span>📊 Total Today</span>
+                    <strong>${todayStat.minutes} min</strong>
+                  </div>
+                  <div class="pm-sum-stat">
+                    <span>✅ Cycles Completed</span>
+                    <strong>${shownDone} / ${cfg.cycles}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="pm-right">
+                <div class="pm-card">
+                  <div class="pm-tabs" style="grid-template-columns:1fr">
+                    <button class="pm-tab active" data-pmode="Focus">Pomodoro</button>
+                  </div>
+                  <div class="pm-set-row">
+                    <span><i>🎯</i> Focus Duration</span>
+                    <div class="pm-stepper"><button class="pm-step" data-step="focus:-1">−</button><input class="pm-num" id="pmFocus" type="number" min="1" max="180" value="${cfg.focus}"><span class="pm-unit">m</span><button class="pm-step" data-step="focus:1">＋</button></div>
+                  </div>
+                  <div class="pm-set-row">
+                    <span><i>☕</i> Short Break</span>
+                    <div class="pm-stepper"><button class="pm-step" data-step="short:-1">−</button><input class="pm-num" id="pmShort" type="number" min="1" max="60" value="${cfg.short}"><span class="pm-unit">m</span><button class="pm-step" data-step="short:1">＋</button></div>
+                  </div>
+                  <div class="pm-set-row">
+                    <span><i>🛋️</i> Long Break</span>
+                    <div class="pm-stepper"><button class="pm-step" data-step="long:-1">−</button><input class="pm-num" id="pmLong" type="number" min="1" max="120" value="${cfg.long}"><span class="pm-unit">m</span><button class="pm-step" data-step="long:1">＋</button></div>
+                  </div>
+                  <div class="pm-set-row">
+                    <span><i>🔁</i> Cycles</span>
+                    <div class="pm-stepper"><button class="pm-step" data-step="cycles:-1">−</button><input class="pm-num" id="pmCycles" type="number" min="1" max="6" value="${cfg.cycles}"><button class="pm-step" data-step="cycles:1">＋</button></div>
+                  </div>
+                </div>
+
+                <div class="pm-card">
+                  <div class="pm-card-head">
+                    <h3>Session Progress</h3>
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <span>${shownDone} / ${cfg.cycles} cycles</span>
+                      <button class="btn ghost xs" id="pmResetAll" title="Reset overall session progress">↺ Reset</button>
+                    </div>
+                  </div>
+                  <div class="pm-dots">
+                    ${Array.from({ length: cfg.cycles }, (_, i) => `<div class="pm-dot ${i < shownDone ? "done" : i === shownDone && pomo.mode === "Focus" ? "cur" : ""}">${i < shownDone ? "✓" : ""}</div>`).join("")}
+                  </div>
+                </div>
+
+                <div class="pm-card">
+                  <div class="pm-card-head">
+                    <h3>📊 Today's Focus</h3>
+                    <strong>${todayStat.minutes} min</strong>
+                  </div>
+                  <div class="pm-bar"><div style="width:${focusPct}%"></div></div>
+                </div>
+              </aside>
+            </div>`;
         },
         settings() {
             return `<h1 class="page">Settings</h1><div class="card settings" style="max-width:520px">
@@ -287,12 +398,36 @@
     }
 
     // ---------- persistent Pomodoro timer ----------
-    const pomo = { left: 25 * 60, total: 25 * 60, running: false, started: false, mode: "Focus", handle: null };
+    const PM_MAX = { focus: 180, short: 60, long: 120, cycles: 6 };
+    const pomoCfg = () => {
+        const c = store.get("pomoCfg", { focus: 25, short: 5, long: 15, cycles: 4 });
+        if (c.cycles > 6) { c.cycles = 6; store.set("pomoCfg", c); }
+        return c;
+    };
+    const savePomoCfg = c => store.set("pomoCfg", c);
+    function pomoToday() {
+        const dk = new Date().toDateString();
+        const cur = store.get("pomoToday", { date: dk, minutes: 0, cycles: 0 });
+        if (cur.date !== dk) { const fresh = { date: dk, minutes: 0, cycles: 0 }; store.set("pomoToday", fresh); return fresh; }
+        return cur;
+    }
+    const initCfg = pomoCfg();
+    const pomo = { left: initCfg.focus * 60, total: initCfg.focus * 60, running: false, started: false, mode: "Focus", handle: null };
     const fmtTime = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    function modeMins(mode) {
+        const c = pomoCfg();
+        return mode === "Short Break" ? c.short : mode === "Long Break" ? c.long : c.focus;
+    }
     function syncPomoUI() {
         const txt = fmtTime(pomo.left);
         const big = $("#time"); if (big) big.textContent = txt;
-        const pBtn = $("#pStart"); if (pBtn) pBtn.textContent = pomo.running ? "Pause" : "Start";
+        const pBtn = $("#pStart"); if (pBtn) { pBtn.textContent = pomo.running ? "⏸" : "▶"; pBtn.title = pomo.running ? "Pause" : "Start"; }
+        const arc = $("#pmArc");
+        if (arc) {
+            const C = 2 * Math.PI * 124;
+            const frac = pomo.total ? pomo.left / pomo.total : 1;
+            arc.setAttribute("stroke-dashoffset", (C * (1 - frac)).toFixed(1));
+        }
         const navBadge = $("#navPomo");
         const sideBox = $("#sidePomo");
         const active = pomo.running || pomo.started;
@@ -311,23 +446,88 @@
         }
         document.title = pomo.running ? `${txt} · Studora` : "Studora";
     }
-    function togglePomo() {
-        pomo.running = !pomo.running;
-        if (pomo.running) pomo.started = true;
+    function playPomoChime(toBreak) {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const notes = toBreak ? [523.25, 659.25, 783.99] : [659.25, 523.25];
+            notes.forEach((freq, i) => {
+                const osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                const t0 = ctx.currentTime + i * 0.14;
+                gain.gain.setValueAtTime(0.001, t0);
+                gain.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.35);
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(t0); osc.stop(t0 + 0.36);
+            });
+        } catch (e) {}
+    }
+    function finishInterval(skipped) {
         clearInterval(pomo.handle);
-        if (pomo.running) {
-            pomo.handle = setInterval(() => {
-                if (--pomo.left <= 0) {
-                    clearInterval(pomo.handle);
-                    pomo.left = 0; pomo.running = false;
-                    syncPomoUI();
-                    alert(pomo.mode + " is complete!");
-                    return;
-                }
-                syncPomoUI();
-            }, 1000);
+        pomo.running = false; pomo.started = false;
+        const cfg = pomoCfg();
+        const st = pomoToday();
+        const wasFocus = pomo.mode === "Focus";
+        let nextMode = "Focus";
+        if (wasFocus) {
+            if (!skipped) {
+                st.minutes += Math.round(pomo.total / 60);
+                store.set("pomoToday", st);
+            }
+            const nextCycleNum = (st.cycles % cfg.cycles) + 1;
+            nextMode = nextCycleNum >= cfg.cycles ? "Long Break" : "Short Break";
+        } else {
+            // Completing or skipping Short Break / Long Break advances Session Progress
+            st.cycles += 1;
+            store.set("pomoToday", st);
+            nextMode = "Focus";
         }
+        pomo.mode = nextMode;
+        const m = modeMins(nextMode);
+        pomo.total = m * 60; pomo.left = m * 60;
+        playPomoChime(wasFocus);
         syncPomoUI();
+        if ((location.hash || "").slice(1) === "pomodoro") render();
+    }
+    function showToast(msg) {
+        let el = $("#studoraToast");
+        if (!el) { el = document.createElement("div"); el.id = "studoraToast"; el.className = "toast"; document.body.appendChild(el); }
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove("show"), 4000);
+    }
+    function startPomoLoop() {
+        clearInterval(pomo.handle);
+        pomo.running = true;
+        pomo.started = true;
+        pomo.handle = setInterval(() => {
+            if (--pomo.left <= 0) {
+                const doneMode = pomo.mode;
+                finishInterval(false);
+                if (doneMode === "Focus" || doneMode === "Short Break") {
+                    startPomoLoop();
+                    showToast(`${doneMode} complete! ${pomo.mode} started automatically.`);
+                } else {
+                    showToast("Long Break complete! Ready for a new Pomodoro session.");
+                }
+                return;
+            }
+            syncPomoUI();
+        }, 1000);
+        syncPomoUI();
+    }
+    function togglePomo() {
+        if (pomo.running) {
+            clearInterval(pomo.handle);
+            pomo.running = false;
+            syncPomoUI();
+        } else {
+            startPomoLoop();
+        }
     }
     function resetPomo() {
         clearInterval(pomo.handle);
@@ -335,10 +535,12 @@
         pomo.left = pomo.total;
         syncPomoUI();
     }
-    function setPomoMode(mins, label) {
+    function setPomoMode(mode) {
         clearInterval(pomo.handle);
         pomo.running = false; pomo.started = false;
-        pomo.total = mins * 60; pomo.left = mins * 60; pomo.mode = label || "Focus";
+        pomo.mode = mode;
+        const m = modeMins(mode);
+        pomo.total = m * 60; pomo.left = m * 60;
         syncPomoUI();
         if ((location.hash || "").slice(1) === "pomodoro") render();
     }
@@ -346,9 +548,41 @@
     $("#sidePomoReset").onclick = resetPomo;
 
     function pomodoro() {
-        document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => setPomoMode(+b.dataset.m, b.dataset.label));
+        document.querySelectorAll("[data-pmode]").forEach(b => b.onclick = () => setPomoMode(b.dataset.pmode));
         $("#pStart").onclick = togglePomo;
         $("#pReset").onclick = resetPomo;
+        $("#pSkip").onclick = () => finishInterval(true);
+        const ra = $("#pmResetAll");
+        if (ra) ra.onclick = () => {
+            if (!confirm("Reset today's overall Pomodoro session progress?")) return;
+            clearInterval(pomo.handle);
+            pomo.running = false; pomo.started = false; pomo.mode = "Focus";
+            const m = modeMins("Focus");
+            pomo.total = m * 60; pomo.left = m * 60;
+            store.set("pomoToday", { date: new Date().toDateString(), minutes: 0, cycles: 0 });
+            syncPomoUI();
+            render();
+        };
+        const updateCfg = (key, val) => {
+            const max = PM_MAX[key] || 60;
+            const n = Math.min(max, Math.max(1, Math.round(+val) || 1));
+            const c = pomoCfg();
+            c[key] = n;
+            savePomoCfg(c);
+            if (!pomo.running && !pomo.started) {
+                const m = modeMins(pomo.mode);
+                pomo.total = m * 60; pomo.left = m * 60;
+            }
+            render();
+        };
+        $("#pmFocus").onchange = e => updateCfg("focus", e.target.value);
+        $("#pmShort").onchange = e => updateCfg("short", e.target.value);
+        $("#pmLong").onchange = e => updateCfg("long", e.target.value);
+        $("#pmCycles").onchange = e => updateCfg("cycles", e.target.value);
+        document.querySelectorAll("[data-step]").forEach(b => b.onclick = () => {
+            const [k, delta] = b.dataset.step.split(":");
+            updateCfg(k, pomoCfg()[k] + (+delta));
+        });
     }
 
     // ---------- live clock & auto date refresh ----------

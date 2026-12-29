@@ -591,3 +591,73 @@ textarea.ws-body { min-height: calc(100vh - 410px); margin: 10px 0; resize: vert
 .qzm-pp-drop { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; padding: 14px 16px; border: 1.5px dashed var(--border); border-radius: 12px; background: var(--card2); cursor: pointer; font-size: .9rem; font-weight: 600; }
 .qzm-pp-drop:hover { border-color: var(--accent); background: var(--accent-soft); }
 .qzm-pp-drop small { font-weight: 400; font-size: .78rem; color: var(--muted); }
+
+/* Pomodoro Timer (glowing ring + settings + progress) */
+.pm-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+.pm-head-ic { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); border: 1.5px solid var(--accent); display: grid; place-items: center; font-size: 1.3rem; flex-shrink: 0; }
+.pm-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) 330px; gap: 20px; align-items: start; }
+.pm-left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.pm-hero { position: relative; border-radius: 22px; border: 1px solid var(--border); padding: 38px 20px; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, var(--accent-soft) 0%, transparent 62%), var(--card); }
+[data-theme="light"] .pm-hero { background: radial-gradient(circle at 50% 50%, var(--accent-soft) 0%, transparent 65%), var(--card); }
+.pm-ring-wrap { position: relative; width: 290px; height: 290px; display: grid; place-items: center; }
+.pm-svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+.pm-track { fill: var(--card); stroke: var(--border); stroke-width: 10; }
+[data-theme="light"] .pm-track { fill: var(--card); stroke: var(--border); }
+.pm-arc { fill: none; stroke: var(--accent); stroke-width: 10; stroke-linecap: round; filter: drop-shadow(0 0 10px var(--accent)); transition: stroke-dashoffset .6s linear; }
+.pm-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.pm-mode-lbl { font-size: .95rem; font-weight: 600; color: var(--muted); }
+.pm-time { font-size: 4rem; font-weight: 800; letter-spacing: 2px; line-height: 1; font-variant-numeric: tabular-nums; }
+.pm-ctrls { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
+.pm-play { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.35rem; display: grid; place-items: center; box-shadow: 0 6px 24px rgba(124,58,237,.5); }
+.pm-play:hover { filter: brightness(1.1); transform: scale(1.04); }
+.pm-ic-btn { width: 38px; height: 38px; border-radius: 50%; color: var(--muted); font-size: 1.25rem; display: grid; place-items: center; }
+.pm-ic-btn:hover { background: var(--accent-soft); color: var(--text); }
+
+.pm-summary { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.pm-sum-main { display: flex; align-items: center; gap: 14px; }
+.pm-sum-ic { width: 46px; height: 46px; border-radius: 14px; background: var(--accent-soft); display: grid; place-items: center; font-size: 1.4rem; flex-shrink: 0; }
+.pm-sum-mode { font-size: .92rem; margin-top: 2px; }
+.pm-sum-main small { color: var(--muted); font-size: .82rem; }
+.pm-sum-div { width: 1px; height: 46px; background: var(--border); }
+.pm-sum-stat span { display: block; color: var(--muted); font-size: .82rem; margin-bottom: 4px; }
+.pm-sum-stat strong { font-size: 1.45rem; }
+
+.pm-right { display: flex; flex-direction: column; gap: 16px; }
+.pm-card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 18px; }
+.pm-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 16px; background: var(--card2); padding: 4px; border-radius: 12px; }
+.pm-tab { padding: 8px 6px; border-radius: 9px; font-size: .84rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.pm-tab.active { background: var(--accent); color: #fff; }
+.pm-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--border); font-size: .92rem; }
+.pm-set-row:first-of-type { border-top: 0; }
+.pm-set-row i { font-style: normal; margin-right: 6px; }
+.pm-sel { background: var(--card2); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: .88rem; min-width: 96px; }
+.pm-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.pm-card-head h3 { font-size: 1.02rem; }
+.pm-card-head span { color: var(--muted); font-size: .86rem; }
+.pm-dots { display: flex; justify-content: center; gap: 14px; padding: 4px 0; }
+.pm-dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-weight: 700; font-size: .9rem; color: #fff; }
+.pm-dot.cur { border-color: var(--accent); box-shadow: 0 0 10px var(--accent-soft); }
+.pm-dot.done { background: var(--accent); border-color: var(--accent); }
+.pm-bar { height: 8px; background: var(--card2); border-radius: 8px; overflow: hidden; }
+.pm-bar > div { height: 100%; background: var(--accent); border-radius: 8px; transition: width .3s ease; }
+
+@media (max-width: 1060px) { .pm-grid { grid-template-columns: 1fr; } .pm-sum-div { display: none; } }
+
+.pm-num-wrap { display: inline-flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; }
+.pm-num-wrap:focus-within { border-color: var(--accent); }
+.pm-num-wrap span { color: var(--muted); font-size: .82rem; }
+.pm-num { width: 52px; background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 600; font-size: .9rem; text-align: right; outline: none; }
+
+/* Custom dark Pomodoro stepper (hide native browser spinner arrows) */
+.pm-num::-webkit-outer-spin-button, .pm-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pm-num { -moz-appearance: textfield; appearance: textfield; width: 38px; text-align: center; }
+.pm-stepper { display: inline-flex; align-items: center; gap: 4px; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 3px 5px; }
+.pm-stepper:focus-within { border-color: var(--accent); }
+.pm-step { width: 24px; height: 24px; border-radius: 7px; color: var(--muted); font-size: .95rem; font-weight: 700; display: grid; place-items: center; }
+.pm-step:hover { background: var(--accent-soft); color: var(--text); }
+.pm-unit { color: var(--muted); font-size: .78rem; margin-right: 2px; }
+.pm-dot { flex-shrink: 0; }
+
+.toast { position: fixed; right: 24px; bottom: 24px; background: var(--card); border: 1.5px solid var(--accent); color: var(--text); padding: 12px 18px; border-radius: 14px; font-size: .92rem; font-weight: 600; box-shadow: 0 12px 32px rgba(0,0,0,.45); z-index: 300; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .25s, transform .25s; }
+.toast.show { opacity: 1; transform: translateY(0); }
