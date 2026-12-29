@@ -155,8 +155,8 @@ window.StudoraSchedule = (function () {
 
     function evBlockHtml(ev) {
         const { esc } = S();
-        const c = COLORS[ev.color] || COLORS.purple;
-        return `<div class="cal-ev" data-ev-id="${ev.id}" style="background:${c.bg};border-color:${c.border}">
+        const ck = COLORS[ev.color] ? ev.color : "purple";
+        return `<div class="cal-ev ev-${ck}" data-ev-id="${ev.id}">
           <div class="cal-ev-title">${esc(ev.title)}</div>
           <div class="cal-ev-time">${esc(ev.start)} - ${esc(ev.end)}</div>
         </div>`;
@@ -173,8 +173,8 @@ window.StudoraSchedule = (function () {
               return `<div class="mon-cell ${out ? "out" : ""} ${key === todayKey ? "today" : ""}" data-mon-day="${key}">
                 <div class="mon-num">${d.getDate()}</div>
                 ${evs.slice(0, 3).map(ev => {
-                    const c = COLORS[ev.color] || COLORS.purple;
-                    return `<div class="mon-ev" data-ev-id="${ev.id}" style="background:${c.bg};border-left:3px solid ${c.border}">${esc(ev.title)}</div>`;
+                    const ck = COLORS[ev.color] ? ev.color : "purple";
+                    return `<div class="mon-ev ev-${ck}" data-ev-id="${ev.id}">${esc(ev.title)}</div>`;
                 }).join("")}
                 ${evs.length > 3 ? `<div class="mon-more">+${evs.length - 3} more</div>` : ""}
               </div>`;

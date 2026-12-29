@@ -291,8 +291,8 @@
                 <div class="pm-hero">
                   <svg class="pm-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
                     <defs>
-                      <linearGradient id="pmW1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".42"/><stop offset="100%" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient>
-                      <linearGradient id="pmW2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a855f7" stop-opacity=".34"/><stop offset="100%" stop-color="#11112b" stop-opacity=".05"/></linearGradient>
+                      <linearGradient id="pmW1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style="stop-color:var(--accent);stop-opacity:.42"/><stop offset="100%" style="stop-color:var(--accent);stop-opacity:.02"/></linearGradient>
+                      <linearGradient id="pmW2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style="stop-color:var(--accent-2);stop-opacity:.34"/><stop offset="100%" style="stop-color:var(--card);stop-opacity:.04"/></linearGradient>
                     </defs>
                     <path d="M0,125 C120,35 210,145 360,95 C510,45 640,140 800,72 L800,180 L0,180 Z" fill="url(#pmW1)"/>
                     <path d="M0,142 C150,70 280,155 440,108 C590,65 690,130 800,98 L800,180 L0,180 Z" fill="url(#pmW2)"/>
