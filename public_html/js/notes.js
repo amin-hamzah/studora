@@ -266,13 +266,19 @@ window.StudoraNotes = (function () {
             ["guide", "📖", "Study Guide"]
         ];
         return `<div class="sg-ws ${aiExpanded ? "ai-expanded" : ""}" id="sgWs">
-          <div class="sg-main-head">
-            <div class="sg-main-title">
+          <div class="sg-main-head sg-hero-head">
+            ${S().bannerScene("study")}
+            <div class="sg-main-title" style="position:relative;z-index:2">
               <div class="sg-crumb"><a class="link" href="#courses">← ${esc(cur.course || "Courses")}</a></div>
-              <h1>${esc(cur.title || "Untitled")}</h1>
-              <div class="sg-main-sub">${esc(cur.course || "General")} • ${lastUpdated(cur.updated || cur.created)} • <button class="link sg-edit-link" id="editSourcesBtn">✏️ Edit / Add Sources</button></div>
+              <div style="display:flex;align-items:center;gap:12px">
+                <div class="pb-ic" style="width:42px;height:42px">${S().navIcon("notes")}</div>
+                <div>
+                  <h1>${esc(cur.title || "Untitled")}</h1>
+                  <div class="sg-main-sub">${esc(cur.course || "General")} • ${lastUpdated(cur.updated || cur.created)} • <button class="link sg-edit-link" id="editSourcesBtn">✏️ Edit / Add Sources</button></div>
+                </div>
+              </div>
             </div>
-            <div class="sg-head-right">
+            <div class="sg-head-right" style="position:relative;z-index:2">
               ${siblings.length > 1 ? `<select class="field sg-switch" id="sgSwitch" title="Switch lecture note in this course">${siblings.map(g => `<option value="${g.id}" ${g.id === cur.id ? "selected" : ""}>${esc(g.title || "Untitled")}</option>`).join("")}</select>` : ""}
             </div>
           </div>
@@ -314,7 +320,7 @@ window.StudoraNotes = (function () {
               <button class="btn sm" id="doGuide">${g ? "Regenerate" : "Generate Study Guide"}</button>
             </div>
           </div>
-          ${g ? (editingGuide ? `<textarea class="field" id="gvBody" style="min-height:420px">${esc(g)}</textarea>` : `<div class="guide">${mdFull(g)}</div>`)
+          ${g ? (editingGuide ? `<textarea class="field" id="gvBody" style="min-height:420px">${esc(g)}</textarea>` : `<div class="sg-doc-banner"><span>Study Guide: ${esc(n.title || "Untitled")}</span></div><div class="guide sg-guide-body">${mdFull(g)}</div>`)
             : "<p class='sg-muted'>Click <b>Generate Study Guide</b> to create a detailed, easy-to-read study guide from your notes and files.</p>"}`;
     }
 
@@ -342,7 +348,15 @@ window.StudoraNotes = (function () {
           </div>
           ${chat.length
             ? `<div id="chat" class="ai-chat">${chat.map(m => chatHtml(m)).join("")}</div>`
-            : `<div class="ai-empty"><div class="ai-empty-ic">💬</div><p>Ask a question about this<br>study guide, or highlight<br>any words beside it to focus.</p></div>`}
+            : `<div class="ai-empty">
+                <img src="img/ai-bot.jpg" class="ai-bot-img" alt="" onerror="this.style.display='none'">
+                <p>Ask AI about this study guide,<br>explain concepts, or summarise<br>key points.</p>
+                <div class="ai-quick-list">
+                  <button class="ai-quick" data-quick="Explain this topic simply">✨ Explain this topic simply</button>
+                  <button class="ai-quick" data-quick="Give example questions">📖 Give example questions</button>
+                  <button class="ai-quick" data-quick="Summarise the key points">📋 Summarise the key points</button>
+                </div>
+              </div>`}
           <div id="selChip" class="chip ${selection ? "" : "hidden"}" style="margin-bottom:8px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Focused: “${esc(selection.slice(0, 90))}${selection.length > 90 ? "…" : ""}”</span><button class="btn del" id="clearSel" style="padding:0 4px;flex-shrink:0" title="Clear focus">✕</button></div>
           <div class="ai-input-wrap">
             <input class="field ai-input" id="question" placeholder="${selection ? "Ask about highlighted text..." : "Ask a question..."}">
@@ -676,6 +690,7 @@ window.StudoraNotes = (function () {
         if (cl) cl.onclick = () => { n.chat = []; S().save("guides"); renderAiPanel(); };
         const cs = $("#clearSel");
         if (cs) cs.onclick = () => { selection = ""; updateSelChip(); };
+        a.querySelectorAll("[data-quick]").forEach(b => b.onclick = () => ask(b.dataset.quick));
         const go = () => { const q = $("#question").value.trim(); if (q) { $("#question").value = ""; ask(q); } };
         $("#askBtn").onclick = go;
         $("#question").onkeydown = e => { if (e.key === "Enter") go(); };

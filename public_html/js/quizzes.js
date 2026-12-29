@@ -141,10 +141,12 @@ window.StudoraQuizzes = (function () {
         const inProg = allQz.find(q => q.progress && !q.progress.done && Object.keys(q.progress.answers || {}).length > 0);
         const recentRes = [...res].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 5);
 
-        return `<div class="qzd-head">
-          <div>
-            <h1 class="page" style="margin-bottom:4px">📋 Quizzes</h1>
-            <p class="qz-muted">Practice what you've learned and test your understanding.</p>
+        return `<div class="page-banner">
+          ${S().bannerScene("quizzes")}
+          <div class="pb-ic">${S().navIcon("quizzes")}</div>
+          <div class="pb-copy">
+            <h1>Quizzes</h1>
+            <p>Practice what you've learned and test your understanding.</p>
           </div>
         </div>
         <div class="qzd-bar">
@@ -209,7 +211,7 @@ window.StudoraQuizzes = (function () {
                       </div>
                       <strong class="qzd-rpct ${cls}">${r.pct}%</strong>
                     </div>`;
-                }).join("") || `<p class="qz-muted">Complete a quiz to see your results here.</p>`}
+                }).join("") || `<div class="qzd-res-empty"><p class="qz-muted">Complete a quiz to see your results here.</p><div class="qzd-res-ic">📋</div></div>`}
               </div>
             </div>
           </aside>
@@ -236,12 +238,12 @@ window.StudoraQuizzes = (function () {
     function allQuizzesHtml(allQz) {
         const { esc } = S(), q = searchQ.toLowerCase();
         const list = allQz.filter(x => !q || (x.title + " " + x.course).toLowerCase().includes(q));
-        return `<div class="qzd-sec-head">
-            <h2>Available Quizzes</h2>
-            <input class="field qzd-search" id="qzSearch" type="search" placeholder="🔍 Search quizzes..." value="${esc(searchQ)}">
-          </div>
-          <div class="qzd-list">
-            ${list.map((x, i) => quizRowHtml(x, i)).join("") || `<div class="qzd-empty">${allQz.length ? "No matching quizzes found." : "No quizzes yet. Click <b>＋ Create Quiz</b> to generate one from your lecture notes!"}</div>`}
+        return `<div class="qzd-panel">
+            <h2 class="qzd-panel-title"><span>📚</span> Available Quizzes</h2>
+            <input class="field qzd-search-full" id="qzSearch" type="search" placeholder="🔍 Search quizzes..." value="${esc(searchQ)}">
+            <div class="qzd-cards">
+              ${list.map((x, i) => quizRowHtml(x, i)).join("") || `<div class="qzd-empty">${allQz.length ? "No matching quizzes found." : "No quizzes yet. Click <b>＋ Create Quiz</b> to generate one from your lecture notes!"}</div>`}
+            </div>
           </div>`;
     }
 

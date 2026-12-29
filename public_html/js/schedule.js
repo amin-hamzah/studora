@@ -65,7 +65,14 @@ window.StudoraSchedule = (function () {
     function html() {
         return `<div class="sch-layout">
           <div class="sch-main">
-            <h1 class="page" style="margin-bottom:16px">Schedule</h1>
+            <div class="page-banner" style="padding:20px 24px;margin-bottom:16px">
+              ${S().bannerScene("schedule")}
+              <div class="pb-ic">${S().navIcon("schedule")}</div>
+              <div class="pb-copy">
+                <h1>Schedule</h1>
+                <p>Organise your classes, tasks and study time in one place.</p>
+              </div>
+            </div>
             <div class="sch-bar">
               <div class="sch-views" id="schViews">
                 ${[["week", "Week"], ["day", "Day"], ["month", "Month"]].map(([k, l]) =>
@@ -113,8 +120,8 @@ window.StudoraSchedule = (function () {
                 ${days.map(d => {
                     const key = iso(d);
                     const evs = eventsForDate(d).filter(ev => Math.floor(toMins(ev.start) / 60) === h);
-                    const isNow = key === todayKey && h === nowH;
-                    return `<div class="cal-slot ${isNow ? "now-slot" : ""}" data-slot-date="${key}" data-slot-h="${h}">
+                    const isToday = key === todayKey;
+                    return `<div class="cal-slot ${isToday ? "today-col" : ""} ${isToday && h === nowH ? "now-slot" : ""}" data-slot-date="${key}" data-slot-h="${h}">
                       ${evs.map(ev => evBlockHtml(ev)).join("")}
                     </div>`;
                 }).join("")}
@@ -224,7 +231,7 @@ window.StudoraSchedule = (function () {
                     <button class="up-del" data-del-task="${t.id}" title="Remove">✕</button>
                   </div>
                 </div>`;
-            }).join("") || `<p class="up-empty">No upcoming tasks.</p>`}
+            }).join("") || `<div class="qzd-res-empty"><div class="qzd-res-ic" style="width:52px;height:52px;font-size:1.5rem;margin:4px auto 10px">📋</div><p class="up-empty" style="padding:0">No upcoming tasks.</p></div>`}
           </div>
           <button class="btn sch-add-task" id="schAddTask">＋ Add Task</button>
         </div>`;
@@ -237,7 +244,7 @@ window.StudoraSchedule = (function () {
         const selKey = iso(focus), todayKey = iso(new Date());
         return `<div class="sch-box">
           <div class="sch-box-head">
-            <h3>${MONTHS[m]} ${y}</h3>
+            <h3><span>📅</span> ${MONTHS[m]} ${y}</h3>
             <div class="mini-nav">
               <button id="miniPrev" title="Previous month">‹</button>
               <button id="miniNext" title="Next month">›</button>
@@ -455,7 +462,7 @@ window.StudoraSchedule = (function () {
         const { esc } = S();
         const evs = eventsForDate(new Date());
         if (!evs.length) return `<p style="color:var(--muted)">No classes or events scheduled for today.</p>`;
-        return evs.map(e => `<div class="row"><span class="time">${esc(e.start)} – ${esc(e.end)}</span><span class="ev">${esc(e.title)}</span></div>`).join("");
+        return evs.map(e => `<div class="h-sch-row"><span class="h-sch-time">${esc(e.start)} – ${esc(e.end)}</span><span class="h-sch-ev">${esc(e.title)}</span></div>`).join("");
     }
 
     return { html, bind, todayRows, updateNowLine, sortedTasks, taskStatus };

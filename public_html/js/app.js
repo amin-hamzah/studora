@@ -88,28 +88,114 @@
             const now = new Date();
             const h = now.getHours();
             const greet = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-            const today = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+            const recent = [...(state.guides || [])].sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0))[0];
+            const contSub = recent ? `${esc(recent.course || "Study")} - ${esc(recent.title || "Untitled")}` : "Open your study guides";
+            const cfg = pomoCfg(), st = pomoToday();
+            const doneInCycle = st.cycles % cfg.cycles;
+            const shownDone = st.cycles > 0 && doneInCycle === 0 ? cfg.cycles : doneInCycle;
+            const curCycle = Math.min(cfg.cycles, (st.cycles % cfg.cycles) + 1);
+            const C = 2 * Math.PI * 52;
+            const frac = pomo.total ? pomo.left / pomo.total : 1;
+            const dashOffset = C * (1 - frac);
+
             return `
-            <div class="hero"><h1>${greet}, ${esc(state.name)}</h1>
-              <p>Access your courses, study tools and upcoming tasks in one place.</p><div class="books">📚</div></div>
-            <div class="grid2">
-              <div class="card"><div class="card-head"><h2>My Courses</h2><a class="link" href="#courses">View all →</a></div>${courseCards()}</div>
-              <div class="card"><div class="card-head"><h2>Schedule</h2><a class="link" href="#schedule">View Calendar →</a></div>
-                <p style="color:var(--muted);margin-bottom:14px">Today, ${today}</p>${window.StudoraSchedule.todayRows()}</div>
+            <div class="hero-banner">
+              ${bannerScene("home")}
+              <div class="hero-copy">
+                <h1>${greet}, ${esc(state.name)} 👋</h1>
+                <p>Let's make today a productive study session.</p>
+              </div>
             </div>
-            <div class="card"><div class="card-head"><h2>Upcoming</h2><a class="link" href="#schedule">View All →</a></div>${taskRows()}</div>`;
+
+            <div class="qa-grid">
+              <button class="qa-card qa-purple" id="qaContinue" data-cont-id="${recent ? recent.id : ""}">
+                <div class="qa-ic">▶</div>
+                <div class="qa-txt"><strong>Continue Studying</strong><small>${contSub}</small></div>
+              </button>
+              <button class="qa-card qa-blue" id="qaQuiz">
+                <div class="qa-ic">✨</div>
+                <div class="qa-txt"><strong>Create Quiz</strong><small>Test your understanding</small></div>
+              </button>
+              <button class="qa-card qa-pink" id="qaPomo">
+                <div class="qa-ic">⏱️</div>
+                <div class="qa-txt"><strong>Start Pomodoro</strong><small>Focus with a timer</small></div>
+              </button>
+              <button class="qa-card qa-teal" id="qaSched">
+                <div class="qa-ic">📅</div>
+                <div class="qa-txt"><strong>Add Schedule</strong><small>Plan your classes</small></div>
+              </button>
+            </div>
+
+            <div class="home-grid2">
+              <div class="card h-card">
+                <div class="card-head"><h2><span class="h-ic">📖</span> My Courses</h2><a class="link" href="#courses">View All →</a></div>
+                ${homeCourseCards()}
+              </div>
+              <div class="card h-card">
+                <div class="card-head"><h2><span class="h-ic">📅</span> Today's Schedule</h2><a class="link" href="#schedule">View Calendar →</a></div>
+                ${window.StudoraSchedule.todayRows()}
+              </div>
+            </div>
+
+            <div class="home-grid2">
+              <div class="card h-card">
+                <div class="card-head"><h2><span class="h-ic">☑️</span> Upcoming Tasks</h2><a class="link" href="#schedule">View All →</a></div>
+                ${homeTaskRows()}
+              </div>
+              <div class="card h-card">
+                <div class="card-head"><h2><span class="h-ic">⏱️</span> Pomodoro Timer</h2><a class="link" href="#pomodoro">View Timer →</a></div>
+                <div class="hp-wrap">
+                  <div class="hp-ring">
+                    <svg class="hp-svg" viewBox="0 0 124 124">
+                      <circle class="hp-track" cx="62" cy="62" r="52"/>
+                      <circle class="hp-arc" id="hpArc" cx="62" cy="62" r="52" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"/>
+                    </svg>
+                    <div class="hp-center">
+                      <strong id="hpTime">${fmtTime(pomo.left)}</strong>
+                      <small id="hpMode">${esc(pomo.mode)}</small>
+                      <button class="hp-play" id="hpToggle" title="${pomo.running ? "Pause" : "Start"}">${pomo.running ? "⏸" : "▶"}</button>
+                    </div>
+                  </div>
+                  <div class="hp-stats">
+                    <div class="hp-stat"><span>📅 Sessions Today</span><strong>${shownDone} / ${cfg.cycles}</strong></div>
+                    <div class="hp-stat"><span>⏱️ Total Focus Time</span><strong>${st.minutes} min</strong></div>
+                    <div class="hp-stat"><span>🔁 Current Cycle</span><strong>${curCycle} / ${cfg.cycles}</strong></div>
+                  </div>
+                </div>
+              </div>
+            </div>`;
         },
         courses() {
             const ac = state.courses.find(c => c.name === state.activeCourse);
-            return `<h1 class="page">Courses</h1>
+            const acIdx = ac ? state.courses.indexOf(ac) : 0;
+            return `<div class="page-banner">
+              ${bannerScene("courses")}
+              <div class="pb-ic">${navIcon("courses")}</div>
+              <div class="pb-copy">
+                <h1>Courses</h1>
+                <p>Manage your courses, notes and learning materials.</p>
+              </div>
+            </div>
             <div class="cgrid">
               <aside class="clist">
-                <div class="clist-title">Your courses</div>
-                <div class="cadd"><input class="field" id="cName" placeholder="Add a new course…"><button class="btn" id="addCourse">Add</button></div>
-                ${state.courses.map(c => `<div class="citem ${ac && c.id === ac.id ? "sel" : ""}" data-pick="${c.id}"><strong>${esc(c.name)}</strong><small>${courseStats(c)}</small></div>`).join("")
-                    || "<p class='cempty'>No courses yet. Type a name above and press Add.</p>"}
+                <div class="clist-head">
+                  <h2>Your Courses</h2>
+                  <button class="btn sm" id="toggleAddCourse">＋ Add Course</button>
+                </div>
+                <div class="cadd ${addingCourse || !state.courses.length ? "" : "hidden"}" id="cAddRow">
+                  <input class="field" id="cName" placeholder="Course name…"><button class="btn sm" id="addCourse">Add</button>
+                </div>
+                <div class="clist-items">
+                  ${state.courses.map((c, i) => {
+                      const th = HOME_THEMES[i % HOME_THEMES.length];
+                      return `<div class="citem-card ${th.cls} ${ac && c.id === ac.id ? "sel" : ""}" data-pick="${c.id}">
+                        <div class="hc-ic">${th.ic}</div>
+                        <div class="hc-meta"><strong>${esc(c.name)}</strong><small>${courseStats(c)}</small></div>
+                      </div>`;
+                  }).join("") || "<p class='cempty'>No courses yet. Type a name above and press Add.</p>"}
+                </div>
               </aside>
-              <section class="cmain">${ac ? courseDetail(ac) : "<div class='cplaceholder'><h2>Pick a course</h2><p>Choose a course on the left, or add a new one, then add your lecture notes to it.</p></div>"}</section>
+              <section class="cmain">${ac ? courseDetail(ac, acIdx) : "<div class='cplaceholder'><h2>Pick a course</h2><p>Choose a course on the left, or add a new one, then add your lecture notes to it.</p></div>"}</section>
             </div>
             ${courseMenu ? `<div class="sg-menu" id="cMenuFixed" style="top:${courseMenu.top}px;left:${courseMenu.left}px">
               <button data-c-rename="${courseMenu.id}">🏷️ Rename</button>
@@ -126,10 +212,10 @@
             const cfg = pomoCfg();
             const todayStat = pomoToday();
             const modeDesc = pomo.mode === "Focus"
-                ? `${cfg.focus} minutes of deep work`
+                ? `${cfg.focus} minute${cfg.focus === 1 ? "" : "s"} of deep work`
                 : pomo.mode === "Short Break"
-                ? `${cfg.short} minutes to recharge`
-                : `${cfg.long} minutes to rest`;
+                ? `${cfg.short} minute${cfg.short === 1 ? "" : "s"} to recharge`
+                : `${cfg.long} minute${cfg.long === 1 ? "" : "s"} to rest`;
             const modeIc = pomo.mode === "Focus" ? "🎯" : pomo.mode === "Short Break" ? "☕" : "🛋️";
             const doneInCycle = todayStat.cycles % cfg.cycles;
             const shownDone = todayStat.cycles > 0 && doneInCycle === 0 ? cfg.cycles : doneInCycle;
@@ -138,25 +224,28 @@
             const C = 2 * Math.PI * 124;
             const frac = pomo.total ? pomo.left / pomo.total : 1;
             const dashOffset = C * (1 - frac);
-            return `<div class="pm-head">
-              <div class="pm-head-ic">⏱️</div>
-              <div>
-                <h1 class="page" style="margin-bottom:2px">Pomodoro Timer</h1>
-                <p style="color:var(--muted);font-size:.94rem">Stay focused, study in intervals and get more done.</p>
+            return `<div class="page-banner" style="margin-bottom:18px">
+              ${bannerScene("pomodoro")}
+              <div class="pm-head-ic">${navIcon("pomodoro")}</div>
+              <div class="pb-copy">
+                <h1>Pomodoro Timer</h1>
+                <p>Stay focused, study in intervals and get more done.</p>
               </div>
             </div>
             <div class="pm-grid">
               <div class="pm-left">
                 <div class="pm-hero">
+                  <svg class="pm-waves" viewBox="0 0 800 180" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="pmW1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity=".42"/><stop offset="100%" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient>
+                      <linearGradient id="pmW2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#a855f7" stop-opacity=".34"/><stop offset="100%" stop-color="#11112b" stop-opacity=".05"/></linearGradient>
+                    </defs>
+                    <path d="M0,125 C120,35 210,145 360,95 C510,45 640,140 800,72 L800,180 L0,180 Z" fill="url(#pmW1)"/>
+                    <path d="M0,142 C150,70 280,155 440,108 C590,65 690,130 800,98 L800,180 L0,180 Z" fill="url(#pmW2)"/>
+                    <path d="M0,158 C180,112 310,170 490,128 C630,96 720,148 800,122 L800,180 L0,180 Z" fill="var(--accent)" opacity=".18"/>
+                  </svg>
                   <div class="pm-ring-wrap">
                     <svg class="pm-svg" viewBox="0 0 280 280">
-                      <defs>
-                        <linearGradient id="pmGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#c084fc"/>
-                          <stop offset="50%" stop-color="var(--accent)"/>
-                          <stop offset="100%" stop-color="#60a5fa"/>
-                        </linearGradient>
-                      </defs>
                       <circle class="pm-track" cx="140" cy="140" r="124"/>
                       <circle class="pm-arc" id="pmArc" cx="140" cy="140" r="124" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"/>
                     </svg>
@@ -195,8 +284,8 @@
 
               <aside class="pm-right">
                 <div class="pm-card">
-                  <div class="pm-tabs" style="grid-template-columns:1fr">
-                    <button class="pm-tab active" data-pmode="Focus">Pomodoro</button>
+                  <div class="pm-card-head" style="margin-bottom:10px">
+                    <h3><span>⚙️</span> Pomodoro Settings</h3>
                   </div>
                   <div class="pm-set-row">
                     <span><i>🎯</i> Focus Duration</span>
@@ -219,13 +308,13 @@
                 <div class="pm-card">
                   <div class="pm-card-head">
                     <h3>Session Progress</h3>
-                    <div style="display:flex;align-items:center;gap:8px">
-                      <span>${shownDone} / ${cfg.cycles} cycles</span>
-                      <button class="btn ghost xs" id="pmResetAll" title="Reset overall session progress">↺ Reset</button>
-                    </div>
+                    <span>${shownDone} / ${cfg.cycles} cycles</span>
                   </div>
-                  <div class="pm-dots">
-                    ${Array.from({ length: cfg.cycles }, (_, i) => `<div class="pm-dot ${i < shownDone ? "done" : i === shownDone && pomo.mode === "Focus" ? "cur" : ""}">${i < shownDone ? "✓" : ""}</div>`).join("")}
+                  <div class="pm-prog-row">
+                    <div class="pm-dots">
+                      ${Array.from({ length: cfg.cycles }, (_, i) => `<div class="pm-dot ${i < shownDone ? "done" : i === shownDone && pomo.mode === "Focus" ? "cur" : ""}">${i < shownDone ? "✓" : ""}</div>`).join("")}
+                    </div>
+                    <button class="btn ghost sm" id="pmResetAll" title="Reset overall session progress">↺ Reset</button>
                   </div>
                 </div>
 
@@ -240,7 +329,15 @@
             </div>`;
         },
         settings() {
-            return `<h1 class="page">Settings</h1><div class="card settings" style="max-width:520px">
+            return `<div class="page-banner">
+              ${bannerScene("settings")}
+              <div class="pb-ic">${navIcon("settings")}</div>
+              <div class="pb-copy">
+                <h1>Settings</h1>
+                <p>Customise your experience and preferences.</p>
+              </div>
+            </div>
+            <div class="card settings" style="max-width:520px">
               <label>First name</label><input class="field" id="sName" value="${esc(state.name)}">
               <label>Full name</label><input class="field" id="sFull" value="${esc(state.fullName)}">
               <label>Gemini API key (optional, enables real AI in Study Guides)</label><input class="field" id="sKey" type="password" value="${esc(store.get("apiKey", ""))}" placeholder="Get one free at aistudio.google.com/apikey">
@@ -253,24 +350,63 @@
     let courseSearch = "";
     let courseMenu = null; // null | { id, top, left }
     let renamingId = null;
+    let addingCourse = false;
     const courseStats = c => {
         const g = state.guides.filter(x => x.course === c.name).length;
         return g + " lecture note" + (g === 1 ? "" : "s");
     };
+    const HOME_THEMES = [
+        { cls: "hc-purple", ic: "🧮" },
+        { cls: "hc-blue",   ic: "🧪" },
+        { cls: "hc-teal",   ic: "⚛️" },
+        { cls: "hc-pink",   ic: "📖" }
+    ];
+    function homeCourseCards() {
+        if (!state.courses.length) return `<p style="color:var(--muted)">No courses yet. <a class="link" href="#courses">Add your first course →</a></p>`;
+        return `<div class="h-courses">${state.courses.slice(0, 4).map((c, i) => {
+            const th = HOME_THEMES[i % HOME_THEMES.length];
+            const gs = state.guides.filter(x => x.course === c.name);
+            const ready = gs.filter(x => !!x.guide).length;
+            const pct = gs.length ? Math.round((ready / gs.length) * 100) : 0;
+            return `<div class="h-course ${th.cls}" data-pick="${c.id}">
+              <div class="hc-top">
+                <div class="hc-ic">${th.ic}</div>
+                <div class="hc-meta"><strong>${esc(c.name)}</strong><small>${courseStats(c)}</small></div>
+              </div>
+              <div class="hc-prog">
+                <div class="hc-bar"><div style="width:${pct}%"></div></div>
+                <span>${pct}%</span>
+              </div>
+            </div>`;
+        }).join("")}</div>`;
+    }
+    function homeTaskRows() {
+        const list = window.StudoraSchedule && window.StudoraSchedule.sortedTasks ? window.StudoraSchedule.sortedTasks() : state.tasks;
+        return list.slice(0, 5).map(t => {
+            const st = window.StudoraSchedule && window.StudoraSchedule.taskStatus ? window.StudoraSchedule.taskStatus(t) : { passed: false, label: t.due };
+            const cls = st.passed ? "passed" : t.urgent ? "urgent" : "";
+            return `<div class="h-task"><span class="h-task-name">📅 &nbsp;${esc(t.title)}</span><span class="h-due-pill ${cls}">🕒 ${esc(st.label)}</span></div>`;
+        }).join("") || `<p style="color:var(--muted)">No upcoming tasks.</p>`;
+    }
     function courseCards(del) {
         if (!state.courses.length) return `<p style="color:var(--muted)">No courses yet. <a class="link" href="#courses">Add your first course →</a></p>`;
         return `<div class="courses">${state.courses.map(c => `<div class="course ${c.name === state.activeCourse ? "sel" : ""}" data-pick="${c.id}" style="cursor:pointer"><div><strong>${esc(c.name)}</strong>
           <div style="color:var(--muted);font-size:.85rem;margin-top:6px">${courseStats(c)}</div></div>
           ${del ? `<button class="btn del" data-del-course="${c.id}">Remove</button>` : `<span class="arrow">→</span>`}</div>`).join("")}</div>`;
     }
-    function courseDetail(c) {
+    function courseDetail(c, idx = 0) {
         const SN = window.StudoraNotes;
+        const th = HOME_THEMES[idx % HOME_THEMES.length];
         const q = (courseSearch || "").toLowerCase();
         const all = state.guides.filter(g => g.course === c.name).sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0));
         const guides = all.filter(g => !q || (g.title + " " + (g.body || "") + " " + (g.guide || "")).toLowerCase().includes(q));
         const catLabel = t => t === "file" ? "File" : t === "both" ? "Notes & File" : "Notes";
         const empty = t => `<div class="crow-empty">${t}</div>`;
-        return `<div class="cmain-head"><div><h2>${esc(c.name)}</h2><small>${courseStats(c)}</small></div>
+        return `<div class="cmain-head cmain-hero">
+            <div style="display:flex;align-items:center;gap:14px">
+              <div class="hc-ic">${th.ic}</div>
+              <div><h2>${esc(c.name)}</h2><small>${courseStats(c)}</small></div>
+            </div>
             <button class="btn" data-new-sg="${esc(c.name)}">＋ New Lecture Notes</button></div>
           <input class="field c-search" id="cSearch" type="search" placeholder="🔍 Search lecture notes in ${esc(c.name)}..." value="${esc(courseSearch)}">
           <div class="csec"><div class="csec-head"><h3>Lecture Notes</h3><span class="pill-count">${guides.length}</span></div>
@@ -290,7 +426,7 @@
               </div>
             </div>`).join("")
               || empty(q ? "No matching lecture notes found." : "No lecture notes yet. Click “＋ New Lecture Notes” to upload files or paste notes.")}</div>
-          <div class="cfoot"><button class="btn del sm" data-del-course="${c.id}">Remove this course</button></div>`;
+          <div class="cfoot"><button class="btn del sm" data-del-course="${c.id}">🗑️ Remove this course</button></div>`;
     }
     function eventRows(del) {
         return state.events.map(e => `<div class="row"><span class="time">${esc(e.time)}</span><span class="ev">${esc(e.title)}</span>${del ? `<button class="btn del" data-del-event="${e.id}">✕</button>` : ""}</div>`).join("");
@@ -364,10 +500,12 @@
             }
             else if (d("delEvent")) state.events = state.events.filter(n => n.id != d("delEvent")), save("events");
             else if (d("delTask")) state.tasks = state.tasks.filter(n => n.id != d("delTask")), save("tasks");
+            else if (t.id === "toggleAddCourse") { addingCourse = !addingCourse; render(); if (addingCourse && $("#cName")) $("#cName").focus(); return; }
             else if (t.id === "addCourse" && $("#cName").value.trim()) {
                 const nm = $("#cName").value.trim();
                 if (!state.courses.some(c => c.name.toLowerCase() === nm.toLowerCase())) { state.courses.push({ id: nextId(state.courses), name: nm }); save("courses"); }
                 state.activeCourse = state.courses.find(c => c.name.toLowerCase() === nm.toLowerCase()).name; save("activeCourse");
+                addingCourse = false;
             }
             else if (t.id === "addEvent" && $("#eTitle").value.trim()) { state.events.push({ id: nextId(state.events), time: $("#eTime").value || "All day", title: $("#eTitle").value.trim() }); save("events"); }
             else if (t.id === "addTask" && $("#tTitle").value.trim()) { state.tasks.push({ id: nextId(state.tasks), title: $("#tTitle").value.trim(), due: $("#tDue").value || "No date" }); save("tasks"); }
@@ -376,6 +514,18 @@
             else return;
             render();
         };
+        if (page === "home") {
+            const qc = $("#qaContinue");
+            if (qc) qc.onclick = () => {
+                const id = +qc.dataset.contId;
+                if (id) window.StudoraNotes.openGuideById(id);
+                else location.hash = "#notes";
+            };
+            const qq = $("#qaQuiz"); if (qq) qq.onclick = () => window.StudoraQuizzes.openCreateForCourse();
+            const qp = $("#qaPomo"); if (qp) qp.onclick = () => { location.hash = "#pomodoro"; };
+            const qs = $("#qaSched"); if (qs) qs.onclick = () => { location.hash = "#schedule"; };
+            const ht = $("#hpToggle"); if (ht) ht.onclick = togglePomo;
+        }
         if (page === "courses") {
             if ($("#cName")) $("#cName").onkeydown = e => { if (e.key === "Enter") $("#addCourse").click(); };
             if ($("#renameInput")) $("#renameInput").onkeydown = e => {
@@ -427,6 +577,15 @@
             const C = 2 * Math.PI * 124;
             const frac = pomo.total ? pomo.left / pomo.total : 1;
             arc.setAttribute("stroke-dashoffset", (C * (1 - frac)).toFixed(1));
+        }
+        const hpTime = $("#hpTime"), hpMode = $("#hpMode"), hpToggle = $("#hpToggle"), hpArc = $("#hpArc");
+        if (hpTime) hpTime.textContent = txt;
+        if (hpMode) hpMode.textContent = pomo.mode;
+        if (hpToggle) hpToggle.textContent = pomo.running ? "⏸" : "▶";
+        if (hpArc) {
+            const C = 2 * Math.PI * 52;
+            const frac = pomo.total ? pomo.left / pomo.total : 1;
+            hpArc.setAttribute("stroke-dashoffset", (C * (1 - frac)).toFixed(1));
         }
         const navBadge = $("#navPomo");
         const sideBox = $("#sidePomo");
@@ -586,6 +745,58 @@
     }
 
     // ---------- live clock & auto date refresh ----------
+    function fmtDeskTime(d) {
+        return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    }
+    function bannerScene(kind = "home") {
+        const uid = "ba_" + (kind || "home");
+        return `<div class="banner-aurora" aria-hidden="true">
+          <div class="ba-orb"></div>
+          <svg class="ba-wave ba-w1" viewBox="0 0 1600 160" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="${uid}_g1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style="stop-color:var(--ba-c2);stop-opacity:.55"/>
+                <stop offset="55%" style="stop-color:var(--ba-c1);stop-opacity:.28"/>
+                <stop offset="100%" style="stop-color:var(--ba-c1);stop-opacity:0"/>
+              </linearGradient>
+            </defs>
+            <path d="M0,95 C130,32 270,32 400,95 C530,158 670,158 800,95 C930,32 1070,32 1200,95 C1330,158 1470,158 1600,95 L1600,160 L0,160 Z" fill="url(#${uid}_g1)"/>
+          </svg>
+          <svg class="ba-wave ba-w2" viewBox="0 0 1600 160" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="${uid}_g2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style="stop-color:var(--ba-c3);stop-opacity:.62"/>
+                <stop offset="45%" style="stop-color:var(--ba-c2);stop-opacity:.30"/>
+                <stop offset="100%" style="stop-color:var(--ba-c1);stop-opacity:.02"/>
+              </linearGradient>
+              <linearGradient id="${uid}_s2" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" style="stop-color:var(--ba-c2);stop-opacity:.4"/>
+                <stop offset="25%" style="stop-color:var(--ba-crest);stop-opacity:.95"/>
+                <stop offset="50%" style="stop-color:var(--ba-c2);stop-opacity:.4"/>
+                <stop offset="75%" style="stop-color:var(--ba-crest);stop-opacity:.95"/>
+                <stop offset="100%" style="stop-color:var(--ba-c2);stop-opacity:.4"/>
+              </linearGradient>
+              <filter id="${uid}_gl" x="-5%" y="-40%" width="110%" height="180%">
+                <feGaussianBlur stdDeviation="3.5" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <path d="M0,112 C140,142 260,26 400,66 C540,106 660,82 800,112 C940,142 1060,26 1200,66 C1340,106 1460,82 1600,112 L1600,160 L0,160 Z" fill="url(#${uid}_g2)"/>
+            <path d="M0,112 C140,142 260,26 400,66 C540,106 660,82 800,112 C940,142 1060,26 1200,66 C1340,106 1460,82 1600,112" fill="none" stroke="url(#${uid}_s2)" stroke-width="3" filter="url(#${uid}_gl)"/>
+          </svg>
+          <svg class="ba-wave ba-w3" viewBox="0 0 1600 160" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="${uid}_g3" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" style="stop-color:var(--ba-crest);stop-opacity:.35"/>
+                <stop offset="65%" style="stop-color:var(--ba-c2);stop-opacity:.12"/>
+                <stop offset="100%" style="stop-color:var(--ba-c1);stop-opacity:0"/>
+              </linearGradient>
+            </defs>
+            <path d="M0,78 C150,128 280,128 400,78 C520,28 650,28 800,78 C950,128 1080,128 1200,78 C1320,28 1450,28 1600,78 L1600,160 L0,160 Z" fill="url(#${uid}_g3)"/>
+            <path d="M0,78 C150,128 280,128 400,78 C520,28 650,28 800,78 C950,128 1080,128 1200,78 C1320,28 1450,28 1600,78" fill="none" style="stroke:var(--ba-crest);stroke-opacity:.55" stroke-width="1.8"/>
+          </svg>
+        </div>`;
+    }
     let lastDateKey = new Date().toDateString();
     function updateClock() {
         const now = new Date();
@@ -593,8 +804,10 @@
         if (el) {
             const d = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
             const t = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-            el.textContent = `🕒 ${d} • ${t}`;
+            el.innerHTML = `<span class="lc-date">📅 ${d}</span><span class="lc-sep"></span><span class="lc-time">${t}</span>`;
         }
+        const dt = fmtDeskTime(now);
+        document.querySelectorAll(".desk-clock").forEach(c => { c.textContent = dt; });
         if (window.StudoraSchedule && window.StudoraSchedule.updateNowLine) window.StudoraSchedule.updateNowLine();
         const dk = now.toDateString();
         if (dk !== lastDateKey) {
@@ -602,9 +815,13 @@
             render();
         }
     }
-    setInterval(updateClock, 15000);
+    setInterval(updateClock, 5000);
 
-    window.Studora = { state, save, store, esc, render };
+    function navIcon(page) {
+        const el = document.querySelector(`#nav a[data-page="${page}"] svg`);
+        return el ? el.outerHTML.replace('class="nav-ic"', 'class="pb-svg"') : "";
+    }
+    window.Studora = { state, save, store, esc, render, bannerScene, navIcon };
     applyTheme();
     updateClock();
     render();
