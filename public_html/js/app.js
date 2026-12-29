@@ -1,9 +1,20 @@
-(function () {
+(async function () {
     "use strict";
+    if (window.StudoraAuth) {
+        const authed = await window.StudoraAuth.init();
+        if (!authed) {
+            window.StudoraAuth.showAuthGate(() => location.reload());
+            return;
+        }
+    }
     const $ = (s, r = document) => r.querySelector(s);
+    const pfx = () => (window.StudoraAuth ? window.StudoraAuth.prefix() : "studora.");
     const store = {
-        get: (k, d) => { try { return JSON.parse(localStorage.getItem("studora." + k)) ?? d; } catch (e) { return d; } },
-        set: (k, v) => localStorage.setItem("studora." + k, JSON.stringify(v))
+        get: (k, d) => { try { return JSON.parse(localStorage.getItem(pfx() + k)) ?? d; } catch (e) { return d; } },
+        set: (k, v) => {
+            localStorage.setItem(pfx() + k, JSON.stringify(v));
+            if (window.StudoraAuth && window.StudoraAuth.syncKey) window.StudoraAuth.syncKey(k, v);
+        }
     };
     const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -568,7 +579,7 @@
             else if (t.id === "addTask" && $("#tTitle").value.trim()) { state.tasks.push({ id: nextId(state.tasks), title: $("#tTitle").value.trim(), due: $("#tDue").value || "No date" }); save("tasks"); }
             else if (t.id === "sSave") { const k = $("#sKey").value.trim(); store.set("apiKey", k); store.set("model", $("#sModel").value.trim() || DEFAULT_MODEL); showToast("API settings saved!"); }
             else if (t.id === "sLoadModels") { loadGeminiModels(($("#sKey").value || "").trim(), $("#sModel"), $("#sModelStatus")); return; }
-            else if (t.id === "sReset") { if (confirm("Delete all Studora data?")) { Object.keys(localStorage).filter(k => k.startsWith("studora.")).forEach(k => localStorage.removeItem(k)); location.reload(); } return; }
+            else if (t.id === "sReset") { if (confirm("Delete all Studora data for this account?")) { const pr = pfx(); Object.keys(localStorage).filter(k => k.startsWith(pr)).forEach(k => localStorage.removeItem(k)); if (window.StudoraAuth && window.StudoraAuth.clearCloudData) { window.StudoraAuth.clearCloudData().finally(() => location.reload()); } else location.reload(); } return; }
             else return;
             render();
         };
@@ -912,12 +923,14 @@
         let draftBg = state.avatarBg || AVATAR_PRESETS[0];
         const wrap = document.createElement("div");
         wrap.id = "accModal";
+        const curUser = window.StudoraAuth ? window.StudoraAuth.getCurrentUser() : null;
         wrap.className = "modal-bg";
         wrap.innerHTML = `<div class="modal acc-modal">
           <div class="modal-head">
             <h3>Personalize Account</h3>
             <button class="btn ghost sm" id="accClose" type="button">✕</button>
           </div>
+          ${curUser ? `<div class="acc-email-bar"><span>${esc(curUser.email)}</span><span class="acc-prov">${curUser.provider === "google" ? "Gmail" : "Email"}</span></div>` : ""}
           <div class="acc-av-row">
             <div class="acc-av-preview" id="accPreview"></div>
             <div style="flex:1;min-width:0">
@@ -935,9 +948,12 @@
           <input class="field" id="accFull" value="${esc(state.fullName)}" placeholder="e.g. Amin Hamzah">
           <label>Role / Subtitle</label>
           <input class="field" id="accRole" value="${esc(state.role || "Student")}" placeholder="e.g. Student, CS Major">
-          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
-            <button class="btn ghost" id="accCancel" type="button">Cancel</button>
-            <button class="btn" id="accSave" type="button">Save Profile</button>
+          <div style="display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:12px">
+            <button class="btn del sm" id="accSignOut" type="button">↪ Sign Out / Switch</button>
+            <div style="display:flex;gap:8px">
+              <button class="btn ghost" id="accCancel" type="button">Cancel</button>
+              <button class="btn" id="accSave" type="button">Save Profile</button>
+            </div>
           </div>
         </div>`;
         document.body.appendChild(wrap);
@@ -951,6 +967,8 @@
         wrap.onclick = e => { if (e.target === wrap) close(); };
         $("#accClose", wrap).onclick = close;
         $("#accCancel", wrap).onclick = close;
+        const so = $("#accSignOut", wrap);
+        if (so) so.onclick = () => { if (window.StudoraAuth) window.StudoraAuth.signOut(); };
         wrap.querySelectorAll(".acc-preset").forEach(b => {
             b.onclick = () => { draftAvatar = ""; draftBg = AVATAR_PRESETS[+b.dataset.bg]; refreshPrev(); };
         });
