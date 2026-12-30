@@ -1,3 +1,28 @@
+# NetBeans / IDE
 nbproject/private/
+.vscode/
+.idea/
+
+# Dependencies & logs
 node_modules/
 *.log
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+*client_secret*.json
+
+# Local databases & backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.bak
+backups/

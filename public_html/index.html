@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://*.google.com; connect-src 'self' https://qfynbnkymernhvnegvmj.supabase.co https://generativelanguage.googleapis.com https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; object-src 'none'; base-uri 'self';">
     <title>Studora</title>
     <link rel="stylesheet" href="css/style.css?v=39">
 </head>
@@ -32,7 +34,7 @@
     </div>
     <div class="user" id="userCard" role="button" tabindex="0" title="Personalize account">
         <div class="avatar" id="userAvatarSide"></div>
-        <div style="flex:1;min-width:0"><strong id="userNameSide">Amin Hamzah</strong><br><small id="userRoleSide">Student</small></div>
+        <div style="flex:1;min-width:0"><strong id="userNameSide">Student</strong><br><small id="userRoleSide">Student</small></div>
         <span style="color:var(--muted);font-size:.85rem">▾</span>
     </div>
 </aside>
@@ -59,10 +61,10 @@
     <section id="view"></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-<script src="js/auth.js?v=2"></script>
-<script src="js/notes.js?v=26"></script>
+<script src="js/auth.js?v=3"></script>
+<script src="js/notes.js?v=27"></script>
 <script src="js/schedule.js?v=26"></script>
 <script src="js/quizzes.js?v=26"></script>
-<script src="js/app.js?v=37"></script>
+<script src="js/app.js?v=38"></script>
 </body>
 </html>

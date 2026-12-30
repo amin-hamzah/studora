@@ -133,6 +133,7 @@ window.StudoraNotes = (function () {
             .filter(s => s.trim()).map(decode).join("\n");
     }
     async function extract(file) {
+        if (file.size > 20 * 1024 * 1024) throw new Error("File is too large (max 20 MB).");
         const ext = file.name.split(".").pop().toLowerCase();
         if (ext === "pdf") {
             await loadScript(PDFJS);

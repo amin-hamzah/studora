@@ -3,11 +3,12 @@
     const SUPABASE_URL = "https://qfynbnkymernhvnegvmj.supabase.co";
     const SUPABASE_KEY = "sb_publishable_NpSLMsFLcpqfirkGstfvDw_0cdVg8aj";
 
+    const LOCAL_ONLY_KEYS = new Set(["apiKey"]);
     const LEGACY_KEYS = [
         "name", "fullName", "role", "avatar", "avatarBg",
         "courses", "activeCourse", "guides", "quizzes", "quizResults",
         "calEvents", "tasks", "events", "theme", "accent",
-        "apiKey", "model", "availModels", "pomoCfg", "pomoToday", "sgDocSplit"
+        "model", "availModels", "pomoCfg", "pomoToday", "sgDocSplit"
     ];
 
     const esc = s => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -91,7 +92,7 @@
     }
 
     function syncKey(key, value) {
-        if (!sb || !currentUser) return;
+        if (!sb || !currentUser || LOCAL_ONLY_KEYS.has(key)) return;
         clearTimeout(syncTimers[key]);
         syncTimers[key] = setTimeout(async () => {
             try {
@@ -156,7 +157,7 @@
                 <button type="button" class="auth-google-btn" id="authGoogleBtn" ${busy ? "disabled" : ""}>${GOOGLE_SVG}<span>${busy ? "Redirecting to Google…" : "Continue with Google"}</span></button>
                 <div class="auth-or"><span>or with email</span></div>
                 <form id="authForm" class="auth-form">
-                  ${mode === "signup" ? `<label>Full name</label><input class="field" id="afName" type="text" required placeholder="e.g. Amin Hamzah" autocomplete="name">` : ""}
+                  ${mode === "signup" ? `<label>Full name</label><input class="field" id="afName" type="text" required placeholder="e.g. Alex Morgan" autocomplete="name">` : ""}
                   <label>Email address</label>
                   <input class="field" id="afEmail" type="email" required placeholder="you@gmail.com" autocomplete="email">
                   <label>Password</label>

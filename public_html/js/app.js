@@ -60,8 +60,8 @@
 
     // ---------- state ----------
     const state = {
-        name: store.get("name", "Amin"),
-        fullName: store.get("fullName", "Amin Hamzah"),
+        name: store.get("name", "Student"),
+        fullName: store.get("fullName", "Student"),
         role: store.get("role", "Student"),
         avatar: store.get("avatar", ""),
         avatarBg: store.get("avatarBg", "linear-gradient(135deg,#60a5fa,#a855f7)"),
@@ -903,9 +903,13 @@
         "linear-gradient(135deg,#fb923c,#f43f5e)",
         "linear-gradient(135deg,#facc15,#f97316)"
     ];
+    function isSafeAvatarUrl(u) {
+        if (!u || typeof u !== "string" || /["'()\r\n\\]/.test(u)) return false;
+        return /^https:\/\/[^\s]+$/i.test(u) || /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(u);
+    }
     function applyAvatar(el, imgUrl, bg) {
         if (!el) return;
-        if (imgUrl) {
+        if (isSafeAvatarUrl(imgUrl)) {
             el.style.background = `url("${imgUrl}") center / cover no-repeat`;
         } else {
             el.style.background = bg || AVATAR_PRESETS[0];
@@ -943,9 +947,9 @@
             </div>
           </div>
           <label>First name <small style="color:var(--muted)">(shown in Home greeting)</small></label>
-          <input class="field" id="accFirst" value="${esc(state.name)}" placeholder="e.g. Amin">
+          <input class="field" id="accFirst" value="${esc(state.name)}" placeholder="e.g. Alex">
           <label>Full name <small style="color:var(--muted)">(shown in sidebar)</small></label>
-          <input class="field" id="accFull" value="${esc(state.fullName)}" placeholder="e.g. Amin Hamzah">
+          <input class="field" id="accFull" value="${esc(state.fullName)}" placeholder="e.g. Alex Morgan">
           <label>Role / Subtitle</label>
           <input class="field" id="accRole" value="${esc(state.role || "Student")}" placeholder="e.g. Student, CS Major">
           <div style="display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:12px">
